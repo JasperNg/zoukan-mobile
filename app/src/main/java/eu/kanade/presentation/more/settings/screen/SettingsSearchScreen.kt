@@ -50,6 +50,9 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.UpIcon
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.anime.ui.setting.SettingsAnimeBrowseScreen
+import eu.kanade.tachiyomi.anime.ui.setting.SettingsAnimeLibraryScreen
+import eu.kanade.tachiyomi.anime.ui.setting.SettingsPlayerScreen
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
@@ -291,13 +294,16 @@ private fun getLocalizedBreadcrumb(path: String, node: String?, isLtr: Boolean):
 private val settingScreens = listOf(
     SettingsAppearanceScreen,
     SettingsLibraryScreen,
+    SettingsAnimeLibraryScreen,
     SettingsReaderScreen,
+    SettingsPlayerScreen,
     SettingsDownloadScreen,
     SettingsTrackingScreen,
     // AM (CONNECTIONS) -->
     SettingsConnectionScreen,
     // <-- AM (CONNECTIONS)
     SettingsBrowseScreen,
+    SettingsAnimeBrowseScreen,
     SettingsDataScreen,
     SettingsSecurityScreen,
     // SY -->

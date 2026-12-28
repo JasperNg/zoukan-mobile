@@ -18,6 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -44,6 +47,7 @@ fun ExtensionStoreCreateDialog(
     val focusRequester = remember { FocusRequester() }
 
     AlertDialog(
+        modifier = Modifier.semantics { testTagsAsResourceId = true },
         onDismissRequest = onDismissRequest,
         title = {
             Text(text = stringResource(MR.strings.extensionStoresScreen_addStore_title))
@@ -52,6 +56,7 @@ fun ExtensionStoreCreateDialog(
             OutlinedTextField(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .testTag("manga_extension_store_url_input")
                     .focusRequester(focusRequester),
                 state = state,
                 label = {
@@ -72,6 +77,7 @@ fun ExtensionStoreCreateDialog(
         },
         confirmButton = {
             TextButton(
+                modifier = Modifier.testTag("manga_extension_store_confirm_button"),
                 onClick = { onCreate(state.text.toString()) },
                 enabled = !processing && state.text.isNotEmpty() && !storeAlreadyExists,
             ) {
@@ -108,6 +114,7 @@ fun ExtensionStoreDeleteDialog(
     storeIndexUrl: String,
 ) {
     AlertDialog(
+        modifier = Modifier.semantics { testTagsAsResourceId = true },
         onDismissRequest = onDismissRequest,
         title = {
             Text(text = stringResource(MR.strings.extensionStoresScreen_deleteStore_title))
@@ -116,10 +123,13 @@ fun ExtensionStoreDeleteDialog(
             Text(text = stringResource(MR.strings.extensionStoresScreen_deleteStore_body, storeName, storeIndexUrl))
         },
         confirmButton = {
-            TextButton(onClick = {
-                onDelete()
-                onDismissRequest()
-            }) {
+            TextButton(
+                modifier = Modifier.testTag("manga_extension_store_confirm_delete_button"),
+                onClick = {
+                    onDelete()
+                    onDismissRequest()
+                },
+            ) {
                 Text(text = stringResource(MR.strings.action_ok))
             }
         },
@@ -142,6 +152,7 @@ fun ExtensionStoreConfirmDialog(
 ) {
     val state = rememberTextFieldState(initialText = storeIndexUrl)
     AlertDialog(
+        modifier = Modifier.semantics { testTagsAsResourceId = true },
         onDismissRequest = onDismissRequest,
         title = {
             Text(text = stringResource(MR.strings.extensionStoresScreen_addStore_title))
@@ -150,7 +161,7 @@ fun ExtensionStoreConfirmDialog(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(text = stringResource(MR.strings.extensionStoresScreen_addStoreDeeplink_bodyText))
                 OutlinedTextField(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("manga_extension_store_url_input"),
                     state = state,
                     readOnly = true,
                     supportingText = when {
@@ -171,7 +182,11 @@ fun ExtensionStoreConfirmDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onCreate, enabled = !storeAlreadyExists && !processing) {
+            TextButton(
+                modifier = Modifier.testTag("manga_extension_store_confirm_button"),
+                onClick = onCreate,
+                enabled = !storeAlreadyExists && !processing,
+            ) {
                 Text(
                     text = stringResource(
                         resource = if (processing) {

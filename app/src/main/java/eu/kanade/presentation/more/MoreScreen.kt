@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
@@ -46,6 +47,7 @@ import exh.pref.DelegateSourcePreferences
 import exh.source.ExhPreferences
 import tachiyomi.core.common.Constants
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
@@ -71,6 +73,9 @@ fun MoreScreen(
     onClickDownloadQueue: () -> Unit,
     onClickCategories: () -> Unit,
     onClickStats: () -> Unit,
+    onClickAnimeDownloadQueue: () -> Unit,
+    onClickAnimeCategories: () -> Unit,
+    onClickAnimeStats: () -> Unit,
     onClickDataAndStorage: () -> Unit,
     onClickSettings: () -> Unit,
     onClickAbout: () -> Unit,
@@ -145,7 +150,8 @@ fun MoreScreen(
             item {
                 val downloadQueueState = downloadQueueStateProvider()
                 TextPreferenceWidget(
-                    title = stringResource(MR.strings.label_download_queue),
+                    modifier = Modifier.testTag("more_manga_downloads"),
+                    title = stringResource(AYMR.strings.label_manga_download_queue),
                     subtitle = when (downloadQueueState) {
                         DownloadQueueState.Stopped -> null
                         is DownloadQueueState.Paused -> {
@@ -173,14 +179,16 @@ fun MoreScreen(
             }
             item {
                 TextPreferenceWidget(
-                    title = stringResource(MR.strings.categories),
+                    modifier = Modifier.testTag("more_manga_categories"),
+                    title = stringResource(AYMR.strings.manga_categories),
                     icon = Icons.AutoMirrored.Outlined.Label,
                     onPreferenceClick = onClickCategories,
                 )
             }
             item {
                 TextPreferenceWidget(
-                    title = stringResource(MR.strings.label_stats),
+                    modifier = Modifier.testTag("more_manga_stats"),
+                    title = stringResource(AYMR.strings.label_manga_stats),
                     icon = Icons.Outlined.QueryStats,
                     onPreferenceClick = onClickStats,
                 )
@@ -194,8 +202,35 @@ fun MoreScreen(
                 )
             }
             // KMK <--
+            item { HorizontalDivider() }
             item {
                 TextPreferenceWidget(
+                    modifier = Modifier.testTag("more_anime_downloads"),
+                    title = stringResource(AYMR.strings.label_anime_download_queue),
+                    icon = Icons.Outlined.GetApp,
+                    onPreferenceClick = onClickAnimeDownloadQueue,
+                )
+            }
+            item {
+                TextPreferenceWidget(
+                    modifier = Modifier.testTag("more_anime_categories"),
+                    title = stringResource(AYMR.strings.anime_categories),
+                    icon = Icons.AutoMirrored.Outlined.Label,
+                    onPreferenceClick = onClickAnimeCategories,
+                )
+            }
+            item {
+                TextPreferenceWidget(
+                    modifier = Modifier.testTag("more_anime_stats"),
+                    title = stringResource(AYMR.strings.label_anime_stats),
+                    icon = Icons.Outlined.QueryStats,
+                    onPreferenceClick = onClickAnimeStats,
+                )
+            }
+            item { HorizontalDivider() }
+            item {
+                TextPreferenceWidget(
+                    modifier = Modifier.testTag("more_data_storage"),
                     title = stringResource(MR.strings.label_data_storage),
                     icon = Icons.Outlined.Storage,
                     onPreferenceClick = onClickDataAndStorage,
@@ -219,6 +254,7 @@ fun MoreScreen(
 
             item {
                 TextPreferenceWidget(
+                    modifier = Modifier.testTag("more_settings"),
                     title = stringResource(MR.strings.label_settings),
                     icon = Icons.Outlined.Settings,
                     onPreferenceClick = onClickSettings,
@@ -226,6 +262,7 @@ fun MoreScreen(
             }
             item {
                 TextPreferenceWidget(
+                    modifier = Modifier.testTag("more_about"),
                     title = stringResource(MR.strings.pref_category_about),
                     icon = Icons.Outlined.Info,
                     onPreferenceClick = onClickAbout,

@@ -62,23 +62,27 @@ internal fun AnimeUpdatesScreen(
     onPlay: (Long, Long) -> Unit,
     onSeen: (Long) -> Unit,
     onDownload: (Long, ChapterDownloadAction) -> Unit,
+    mediaSwitcher: @Composable () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.testTag("anime.updates"),
         topBar = {
-            if (showTopBar) {
-                AppBar(
-                    title = stringResource(MR.strings.label_recent_updates),
-                    actions = {
-                        AnimeAction(
-                            Icons.Outlined.Refresh,
-                            stringResource(MR.strings.action_update_library),
-                            "anime.updates.refresh",
-                            enabled = !refreshing,
-                            onClick = onRefresh,
-                        )
-                    },
-                )
+            Column {
+                if (showTopBar) {
+                    AppBar(
+                        title = stringResource(MR.strings.label_recent_updates),
+                        actions = {
+                            AnimeAction(
+                                Icons.Outlined.Refresh,
+                                stringResource(MR.strings.action_update_library),
+                                "anime.updates.refresh",
+                                enabled = !refreshing,
+                                onClick = onRefresh,
+                            )
+                        },
+                    )
+                }
+                mediaSwitcher()
             }
         },
         snackbarHost = { SnackbarHost(snackbarHost) },

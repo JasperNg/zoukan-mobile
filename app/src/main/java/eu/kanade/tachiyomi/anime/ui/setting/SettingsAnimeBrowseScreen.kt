@@ -46,7 +46,7 @@ object SettingsAnimeBrowseScreen : SearchableSettings {
 
     @Composable
     @ReadOnlyComposable
-    override fun getTitleRes() = AYMR.strings.label_anime_sources
+    override fun getTitleRes() = AYMR.strings.pref_anime_browse
 
     @Composable
     override fun getPreferences(): List<Preference> {

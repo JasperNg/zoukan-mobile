@@ -16,10 +16,13 @@ import androidx.compose.material.icons.outlined.GetApp
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.TravelExplore
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBarDefaults
@@ -33,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -45,11 +49,15 @@ import eu.kanade.presentation.more.settings.screen.about.AboutScreen
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.LocalBackPress
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.anime.ui.setting.SettingsAnimeBrowseScreen
+import eu.kanade.tachiyomi.anime.ui.setting.SettingsAnimeLibraryScreen
+import eu.kanade.tachiyomi.anime.ui.setting.SettingsPlayerScreen
 import exh.assets.EhAssets
 import exh.assets.ehassets.EhLogo
 import exh.assets.ehassets.MangadexLogo
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -157,7 +165,7 @@ object SettingsMainScreen : Screen() {
                         }
                         CompositionLocalProvider(LocalContentColor provides contentColor) {
                             TextPreferenceWidget(
-                                modifier = modifier,
+                                modifier = item.tag?.let { modifier.testTag(it) } ?: modifier,
                                 title = stringResource(item.titleRes),
                                 subtitle = item.formatSubtitle(),
                                 icon = item.icon,
@@ -180,6 +188,7 @@ object SettingsMainScreen : Screen() {
         val formatSubtitle: @Composable () -> String = { stringResource(subtitleRes) },
         val icon: ImageVector,
         val screen: VoyagerScreen,
+        val tag: String? = null,
     )
 
     private val items = listOf(
@@ -194,12 +203,28 @@ object SettingsMainScreen : Screen() {
             subtitleRes = MR.strings.pref_library_summary,
             icon = Icons.Outlined.CollectionsBookmark,
             screen = SettingsLibraryScreen,
+            tag = "settings_manga_library",
+        ),
+        Item(
+            titleRes = AYMR.strings.pref_anime_library,
+            subtitleRes = AYMR.strings.pref_anime_library_summary,
+            icon = Icons.Outlined.VideoLibrary,
+            screen = SettingsAnimeLibraryScreen,
+            tag = "settings_anime_library",
         ),
         Item(
             titleRes = MR.strings.pref_category_reader,
             subtitleRes = MR.strings.pref_reader_summary,
             icon = Icons.AutoMirrored.Outlined.ChromeReaderMode,
             screen = SettingsReaderScreen,
+            tag = "settings_reader",
+        ),
+        Item(
+            titleRes = AYMR.strings.label_player_settings,
+            subtitleRes = AYMR.strings.pref_player_settings_summary,
+            icon = Icons.Outlined.PlayCircleOutline,
+            screen = SettingsPlayerScreen,
+            tag = "settings_player",
         ),
         Item(
             titleRes = MR.strings.pref_category_downloads,
@@ -226,6 +251,14 @@ object SettingsMainScreen : Screen() {
             subtitleRes = MR.strings.pref_browse_summary,
             icon = Icons.Outlined.Explore,
             screen = SettingsBrowseScreen,
+            tag = "settings_manga_browse",
+        ),
+        Item(
+            titleRes = AYMR.strings.pref_anime_browse,
+            subtitleRes = AYMR.strings.pref_anime_browse_summary,
+            icon = Icons.Outlined.TravelExplore,
+            screen = SettingsAnimeBrowseScreen,
+            tag = "settings_anime_browse",
         ),
         Item(
             titleRes = MR.strings.label_data_storage,

@@ -27,6 +27,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AppBar
@@ -52,6 +54,7 @@ internal fun AnimeExtensionStoresContent(
     onOpen: (String) -> Unit,
 ) {
     Scaffold(
+        modifier = Modifier.testTag("anime_extension_stores"),
         topBar = { scrollBehavior ->
             AppBar(
                 title = stringResource(MR.strings.extensionStores),
@@ -94,7 +97,7 @@ internal fun AnimeExtensionStoresContent(
                             content = { Text(store.name) },
                             supportingContent = {
                                 Column {
-                                    Text(store.indexUrl)
+                                    Text(store.indexUrl, modifier = Modifier.testTag("anime_extension_store_url"))
                                     Row {
                                         if (store.contact.website.isNotBlank()) {
                                             TextButton(onClick = { onOpen(store.contact.website) }) {
@@ -129,6 +132,7 @@ internal fun AnimeExtensionStoresContent(
     }
     if (state.input != null) {
         AlertDialog(
+            modifier = Modifier.semantics { testTagsAsResourceId = true },
             onDismissRequest = onDismiss,
             title = { Text(stringResource(MR.strings.extensionStoresScreen_addStore_title)) },
             text = {
@@ -179,6 +183,7 @@ internal fun AnimeExtensionStoresContent(
     }
     state.deleting?.let { store ->
         AlertDialog(
+            modifier = Modifier.semantics { testTagsAsResourceId = true },
             onDismissRequest = onDismiss,
             title = { Text(stringResource(MR.strings.extensionStoresScreen_deleteStore_title)) },
             text = { Text(stringResource(MR.strings.extensionStoresScreen_deleteStore_body, store.name, store.indexUrl)) },

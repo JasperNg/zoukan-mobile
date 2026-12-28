@@ -51,6 +51,7 @@ fun AnimeHistoryContent(
     modifier: Modifier = Modifier,
     showTopBar: Boolean = true,
     searchQuery: String? = null,
+    mediaSwitcher: @Composable () -> Unit = {},
 ) {
     val model = AnimeHistoryTab.rememberScreenModel { AnimeHistoryScreenModel() }
     val navigator = LocalNavigator.currentOrThrow
@@ -65,6 +66,7 @@ fun AnimeHistoryContent(
         }
     }
     AnimeHistoryScreen(
+        mediaSwitcher = mediaSwitcher,
         state = state,
         modifier = modifier,
         showTopBar = showTopBar,

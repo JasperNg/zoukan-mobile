@@ -50,7 +50,11 @@ data object AnimeUpdatesTab : Tab {
 
 /** Use showTopBar = false inside a unified updates tab that owns its toolbar. */
 @Composable
-fun AnimeUpdatesContent(modifier: Modifier = Modifier, showTopBar: Boolean = true) {
+fun AnimeUpdatesContent(
+    modifier: Modifier = Modifier,
+    showTopBar: Boolean = true,
+    mediaSwitcher: @Composable () -> Unit = {},
+) {
     val model = AnimeUpdatesTab.rememberScreenModel { AnimeUpdatesScreenModel() }
     val context = LocalContext.current
     val navigator = LocalNavigator.currentOrThrow
@@ -60,6 +64,7 @@ fun AnimeUpdatesContent(modifier: Modifier = Modifier, showTopBar: Boolean = tru
         onPauseOrDispose { }
     }
     AnimeUpdatesScreen(
+        mediaSwitcher = mediaSwitcher,
         state = state,
         modifier = modifier,
         showTopBar = showTopBar,

@@ -42,6 +42,13 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
+import eu.kanade.tachiyomi.anime.data.library.AnimeLibraryUpdateJob
+import eu.kanade.tachiyomi.anime.di.AnimeAppModule
+import eu.kanade.tachiyomi.anime.di.AnimeDomainModule
+import eu.kanade.tachiyomi.anime.extension.AnimeExtensionUpdateJob
+import eu.kanade.tachiyomi.anime.ui.AnimeRoutes
+import eu.kanade.tachiyomi.anime.ui.browse.registerAnimeBrowseRoutes
+import eu.kanade.tachiyomi.anime.ui.detail.AnimeScreen
 import eu.kanade.tachiyomi.crash.CrashActivity
 import eu.kanade.tachiyomi.crash.GlobalExceptionHandler
 import eu.kanade.tachiyomi.data.coil.BufferedSourceFetcher
@@ -83,6 +90,7 @@ import org.conscrypt.Conscrypt
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.MemoryTier
 import tachiyomi.core.common.util.system.logcat
@@ -128,16 +136,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             if (packageName != process) WebView.setDataDirectorySuffix(process)
         }
 
-        Injekt.importModule(PreferenceModule(this))
-        Injekt.importModule(AppModule(this))
-        Injekt.importModule(DomainModule())
-        // KMK -->
-        Injekt.importModule(KMKDomainModule())
-        // KMK <--
-        // SY -->
-        Injekt.importModule(SYPreferenceModule(this))
-        Injekt.importModule(SYDomainModule())
-        // SY <--
+        registerAppModules()
 
         setupExhLogging() // EXH logging
         if (!LogcatLogger.isInstalled) {
@@ -209,6 +208,20 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
         if (!WorkManager.isInitialized()) {
             WorkManager.initialize(this, Configuration.Builder().build())
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || getProcessName() == packageName) {
+            scope.launchIO {
+                try {
+                    AnimeLibraryUpdateJob.setupTask(this@App)
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Could not schedule anime library updates" }
+                }
+                try {
+                    AnimeExtensionUpdateJob.setupTask(this@App)
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Could not schedule anime extension updates" }
+                }
+            }
         }
         val syncPreferences: SyncPreferences = Injekt.get()
         val syncTriggerOpt = syncPreferences.getSyncTriggerOptions()
@@ -425,6 +438,20 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             }
         }
     }
+}
+
+internal fun Application.registerAppModules() {
+    Injekt.importModule(PreferenceModule(this))
+    Injekt.importModule(AppModule(this))
+    Injekt.importModule(DomainModule())
+    Injekt.importModule(KMKDomainModule())
+    Injekt.importModule(SYPreferenceModule(this))
+    Injekt.importModule(SYDomainModule())
+    Injekt.importModule(AnimeAppModule(this))
+    Injekt.importModule(AnimeDomainModule())
+
+    registerAnimeBrowseRoutes()
+    AnimeRoutes.animeDetailScreen = { animeId -> AnimeScreen(animeId) }
 }
 
 private const val ACTION_DISABLE_INCOGNITO_MODE = "tachi.action.DISABLE_INCOGNITO_MODE"

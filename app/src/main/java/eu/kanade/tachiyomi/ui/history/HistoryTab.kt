@@ -21,6 +21,7 @@ import cafe.adriel.voyager.navigator.tab.TabOptions
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
+import eu.kanade.presentation.components.MediaSwitcher
 import eu.kanade.presentation.history.HistoryScreen
 import eu.kanade.presentation.history.components.HistoryDeleteAllDialog
 import eu.kanade.presentation.history.components.HistoryDeleteDialog
@@ -28,6 +29,8 @@ import eu.kanade.presentation.history.components.HistoryFilterDialog
 import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.anime.ui.history.AnimeHistoryContent
+import eu.kanade.tachiyomi.anime.ui.history.AnimeHistoryTab
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
@@ -60,14 +63,18 @@ data object HistoryTab : Tab {
             val isSelected = LocalTabNavigator.current.current.key == key
             val image = AnimatedImageVector.animatedVectorResource(R.drawable.anim_history_enter)
             return TabOptions(
-                index = 2u,
+                index = 3u,
                 title = stringResource(MR.strings.label_recent_manga),
                 icon = rememberAnimatedVectorPainter(image, isSelected),
             )
         }
 
     override suspend fun onReselect(navigator: Navigator) {
-        resumeLastChapterReadEvent.send(Unit)
+        if (Injekt.get<UiPreferences>().animeHistory.get()) {
+            AnimeHistoryTab.onReselect(navigator)
+        } else {
+            resumeLastChapterReadEvent.send(Unit)
+        }
     }
 
     // SY -->
@@ -82,6 +89,17 @@ data object HistoryTab : Tab {
 
     @Composable
     override fun Content() {
+        MediaSwitcher("history", remember { Injekt.get<UiPreferences>().animeHistory }) { anime, switcher ->
+            if (anime) {
+                AnimeHistoryContent(mediaSwitcher = switcher)
+            } else {
+                MangaHistoryContent(switcher)
+            }
+        }
+    }
+
+    @Composable
+    private fun MangaHistoryContent(mediaSwitcher: @Composable () -> Unit) {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val screenModel = rememberScreenModel { HistoryScreenModel() }
@@ -92,6 +110,7 @@ data object HistoryTab : Tab {
         // KMK <--
 
         HistoryScreen(
+            mediaSwitcher = mediaSwitcher,
             state = state,
             snackbarHostState = snackbarHostState,
             onSearchQueryChange = screenModel::updateSearchQuery,

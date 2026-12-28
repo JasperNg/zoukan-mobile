@@ -17,6 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import eu.kanade.presentation.category.components.CategoryFloatingActionButton
 import eu.kanade.presentation.components.AppBar
@@ -53,13 +54,14 @@ fun ExtensionStoresScreen(
 ) {
     val lazyListState = rememberLazyListState()
     Scaffold(
+        modifier = Modifier.testTag("manga_extension_stores"),
         topBar = { scrollBehavior ->
             AppBar(
                 navigateUp = navigateUp,
                 title = stringResource(MR.strings.extensionStores),
                 scrollBehavior = scrollBehavior,
                 actions = {
-                    IconButton(onClick = onClickRefresh) {
+                    IconButton(onClick = onClickRefresh, modifier = Modifier.testTag("manga_extension_stores_refresh_button")) {
                         Icon(
                             imageVector = Icons.Outlined.Refresh,
                             contentDescription = stringResource(resource = MR.strings.action_webview_refresh),
@@ -70,6 +72,7 @@ fun ExtensionStoresScreen(
         },
         floatingActionButton = {
             CategoryFloatingActionButton(
+                modifier = Modifier.testTag("manga_extension_stores_add_button"),
                 lazyListState = lazyListState,
                 onCreate = onClickCreate,
             )

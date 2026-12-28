@@ -14,6 +14,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import eu.kanade.tachiyomi.anime.ui.AnimeRoutes
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.activeNetworkState
 import eu.kanade.tachiyomi.util.system.cancelNotification
@@ -24,6 +25,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.map
 import logcat.LogPriority
 import tachiyomi.anime.domain.download.service.DownloadPreferences
+import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
@@ -36,6 +38,7 @@ class AnimeDownloadJob(context: Context, params: WorkerParameters) : CoroutineWo
         applicationContext.notificationBuilder(Notifications.CHANNEL_DOWNLOADER_PROGRESS) {
             setContentTitle(applicationContext.stringResource(MR.strings.download_notifier_downloader_title))
             setSmallIcon(android.R.drawable.stat_sys_download)
+            setContentIntent(AnimeRoutes.notificationIntent(applicationContext, Constants.SHORTCUT_ANIME_DOWNLOADS, PROGRESS_ID))
             setOngoing(true)
             setOnlyAlertOnce(true)
             setProgress(total, done, total == 0)
@@ -69,6 +72,7 @@ class AnimeDownloadJob(context: Context, params: WorkerParameters) : CoroutineWo
                     setContentTitle(applicationContext.stringResource(MR.strings.download_notifier_downloader_title))
                     setContentText(applicationContext.stringResource(MR.strings.download_notifier_title_error) + " ($failures)")
                     setSmallIcon(android.R.drawable.stat_notify_error)
+                    setContentIntent(AnimeRoutes.notificationIntent(applicationContext, Constants.SHORTCUT_ANIME_DOWNLOADS, ERROR_ID))
                     setAutoCancel(true)
                 }
             }

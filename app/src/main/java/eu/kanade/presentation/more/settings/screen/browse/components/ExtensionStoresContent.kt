@@ -29,8 +29,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -71,9 +73,9 @@ fun ExtensionStoresContent(
         modifier = modifier,
     ) {
         repos.forEach {
-            item {
+            item(key = it.indexUrl) {
                 ExtensionStoresListItem(
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier.animateItem().testTag("manga_extension_store_item"),
                     store = it,
                     onOpenWebsite = { onOpenWebsite(it) },
                     onOpenDiscord = { onOpenDiscord(it) },
@@ -122,7 +124,7 @@ private fun ExtensionStoresListItem(
             )
             Column {
                 // KMK <--
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
@@ -130,7 +132,6 @@ private fun ExtensionStoresListItem(
                             top = MaterialTheme.padding.medium,
                             end = MaterialTheme.padding.medium,
                         ),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = store.name,
@@ -140,6 +141,14 @@ private fun ExtensionStoresListItem(
                         color = LocalContentColor.current.let { if (isDisabled) it.copy(alpha = 0.6f) else it },
                         textDecoration = TextDecoration.LineThrough.takeIf { isDisabled },
                         // KMK <--
+                    )
+                    Text(
+                        text = store.indexUrl,
+                        modifier = Modifier.testTag("manga_extension_store_url"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
@@ -179,7 +188,7 @@ private fun ExtensionStoresListItem(
                     }
                     // KMK <--
 
-                    IconButton(onClick = onDelete) {
+                    IconButton(onClick = onDelete, modifier = Modifier.testTag("manga_extension_store_delete_button")) {
                         Icon(
                             imageVector = Icons.Outlined.Delete,
                             contentDescription = stringResource(MR.strings.action_delete),

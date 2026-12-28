@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import tachiyomi.anime.domain.episode.model.Episode
+import tachiyomi.anime.domain.track.model.Track
 import tachiyomi.anime.domain.track.repository.TrackRepository
 import tachiyomi.core.common.util.system.logcat
 
@@ -34,28 +35,47 @@ class AnimeTrackSync(
     suspend fun trackEpisode(episode: Episode, manually: Boolean = false) =
         trackEpisode(episode.animeId, episode.episodeNumber, manually)
 
+    /** The player validates and persists the returned row itself, once per linked tracker. */
+    suspend fun sync(track: Track, episodeNumber: Double): Track? {
+        if (!shouldTrack(episodeNumber, manually = false)) return null
+        return withContext(Dispatchers.IO) {
+            updates.withLock { updateTrack(track, episodeNumber) }
+        }
+    }
+
+    private fun shouldTrack(episodeNumber: Double, manually: Boolean): Boolean {
+        if (!preferences.trackEpisodes().get() || !episodeNumber.isFinite() || episodeNumber < 1) return false
+        return if (manually) {
+            trackPreferences.autoUpdateTrackOnMarkRead.get() == AutoTrackState.ALWAYS
+        } else {
+            trackPreferences.autoUpdateTrack.get()
+        }
+    }
+
+    private suspend fun updateTrack(track: Track, episodeNumber: Double): Track? {
+        if (!isLoggedIn(track.trackerId)) return null
+        val progress = episodeNumber.toLong().coerceAtMost(track.totalEpisodes.takeIf { it > 0 } ?: Long.MAX_VALUE)
+        if (progress <= track.lastEpisodeSeen || progress > Int.MAX_VALUE) return null
+        val completed = progress == track.totalEpisodes
+        val tracker = trackers.get(track.trackerId)
+        val updated = track.copy(
+            lastChapterRead = progress.toDouble(),
+            status = if (completed) tracker?.getCompletionStatus() ?: 2 else tracker?.getReadingStatus() ?: 1,
+        )
+        api.update(updated, tracker, completed, track.lastEpisodeSeen.toInt())
+        return updated
+    }
+
     /** Return the IDs of trackers that failed. One service being offline must not block the others. */
     suspend fun trackEpisode(animeId: Long, episodeNumber: Double, manually: Boolean = false): List<Long> {
-        if (!preferences.trackEpisodes().get() || !episodeNumber.isFinite() || episodeNumber < 1) return emptyList()
-        if (manually && trackPreferences.autoUpdateTrackOnMarkRead.get() != AutoTrackState.ALWAYS) return emptyList()
-        if (!manually && !trackPreferences.autoUpdateTrack.get()) return emptyList()
+        if (!shouldTrack(episodeNumber, manually)) return emptyList()
         return withContext(Dispatchers.IO) {
             updates.withLock {
                 val failures = mutableListOf<Long>()
                 for (track in tracks.getTracksByMangaId(animeId)) {
                     val trackerId = track.trackerId
                     try {
-                        if (!isLoggedIn(trackerId)) continue
-                        val progress = episodeNumber.toLong().coerceAtMost(track.totalEpisodes.takeIf { it > 0 } ?: Long.MAX_VALUE)
-                        if (progress <= track.lastEpisodeSeen || progress > Int.MAX_VALUE) continue
-                        val completed = progress == track.totalEpisodes
-                        val tracker = trackers.get(trackerId)
-                        val updated = track.copy(
-                            lastChapterRead = progress.toDouble(),
-                            status = if (completed) tracker?.getCompletionStatus() ?: 2 else tracker?.getReadingStatus() ?: 1,
-                        )
-                        api.update(updated, tracker, completed, track.lastEpisodeSeen.toInt())
-                        tracks.insert(updated)
+                        updateTrack(track, episodeNumber)?.let { tracks.insert(it) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

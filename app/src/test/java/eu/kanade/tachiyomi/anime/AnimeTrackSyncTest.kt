@@ -128,6 +128,30 @@ class AnimeTrackSyncTest {
     }
 
     @Test
+    fun `player sync returns one updated row for the player to persist and skips repeated progress`() = runTest {
+        val tracker = mockk<BaseTracker> {
+            every { isLoggedIn } returns true
+            every { getCompletionStatus() } returns 2L
+        }
+        val manager = mockk<TrackerManager> { every { get(1L) } returns tracker }
+        val repo = mockk<TrackRepository>()
+        val api = mockk<AnimeTrackApi>(relaxUnitFun = true)
+        val store = InMemoryPreferenceStore()
+        val prefs = TrackPreferences(store)
+        val sync = AnimeTrackSync(manager, repo, api, AnimePreferences(AnimePreferenceStore(store)), prefs)
+        val complete = track(1, 12.0).copy(status = 2)
+
+        sync.sync(track(1), 14.0) shouldBe complete
+        sync.sync(complete, 14.0) shouldBe null
+        sync.sync(track(1), Double.NaN) shouldBe null
+        prefs.autoUpdateTrack.set(false)
+        sync.sync(track(1), 12.0) shouldBe null
+
+        coVerify(exactly = 1) { api.update(complete, tracker, true, 4) }
+        coVerify(exactly = 0) { repo.insert(any()) }
+    }
+
+    @Test
     fun `marking a batch seen tracks the highest episode once and unseen clears partial progress`() = runTest {
         val anime = Anime.create().copy(id = 7)
         val preferences = mockk<DownloadPreferences> {

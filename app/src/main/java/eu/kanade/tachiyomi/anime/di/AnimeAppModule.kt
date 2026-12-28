@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.anime.di
 
 import android.app.Application
 import app.cash.sqldelight.db.SqlDriver
+import eu.kanade.domain.anime.track.AnimeTrackSync
 import eu.kanade.tachiyomi.anime.data.cache.AnimeBackgroundCache
 import eu.kanade.tachiyomi.anime.data.cache.AnimeCoverCache
 import eu.kanade.tachiyomi.anime.data.download.AnimeDownloadCache
@@ -27,6 +28,9 @@ import eu.kanade.tachiyomi.anime.preferences.AnimeSourcePreferences
 import eu.kanade.tachiyomi.anime.preferences.AnimeUpdatesPreferences
 import eu.kanade.tachiyomi.anime.source.AndroidAnimeSourceManager
 import eu.kanade.tachiyomi.anime.source.AnimeSourceManager
+import eu.kanade.tachiyomi.ui.player.AnimePlayerDownloads
+import eu.kanade.tachiyomi.ui.player.PlayerDownloadBridge
+import eu.kanade.tachiyomi.ui.player.PlayerTrackBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -148,6 +152,12 @@ class AnimeAppModule(val app: Application) : InjektModule {
                 local = get(),
                 scope = get<AnimeServiceScope>(),
             )
+        }
+        addSingletonFactory<PlayerDownloadBridge> {
+            AnimePlayerDownloads(lazy { get() }, lazy { get() }, get())
+        }
+        addSingletonFactory<PlayerTrackBridge> {
+            PlayerTrackBridge { track, number -> get<AnimeTrackSync>().sync(track, number) }
         }
     }
 }

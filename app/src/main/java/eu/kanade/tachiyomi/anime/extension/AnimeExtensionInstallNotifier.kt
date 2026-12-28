@@ -1,13 +1,14 @@
 package eu.kanade.tachiyomi.anime.extension
 
-import android.app.PendingIntent
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.anime.ui.AnimeRoutes
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.notify
+import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
@@ -55,9 +56,7 @@ class AnimeExtensionInstallNotifier(
                 setStyle(NotificationCompat.BigTextStyle().bigText(extNames))
             }
             setSmallIcon(R.drawable.ic_extension_24dp)
-            context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-                setContentIntent(PendingIntent.getActivity(context, ID, it, PendingIntent.FLAG_IMMUTABLE))
-            }
+            setContentIntent(AnimeRoutes.notificationIntent(context, Constants.SHORTCUT_ANIMEEXTENSIONS, ID))
             setAutoCancel(true)
         }
     }
