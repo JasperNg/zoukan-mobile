@@ -19,6 +19,9 @@
 -keep class eu.kanade.tachiyomi.source.model.UpdateStrategy { public protected *; }
 -keep class eu.kanade.tachiyomi.source.online.HttpSource { public protected *; }
 -keep class eu.kanade.tachiyomi.source.online.ParsedHttpSource { public protected *; }
+# Anime extensions link to these contracts, including their Kotlin default implementations.
+-keep class eu.kanade.tachiyomi.animesource.** { public protected *; }
+-keep class eu.kanade.tachiyomi.torrentutils.** { public protected *; }
 # SY -->
 -keep class eu.kanade.tachiyomi.source.PagePreviewSource { public protected *; }
 -keep class eu.kanade.tachiyomi.source.PagePreviewPage { public protected *; }

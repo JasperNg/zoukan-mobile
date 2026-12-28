@@ -24,6 +24,8 @@ kotlin {
     @OptIn(ExperimentalKotlinGradlePluginApi::class)
     dependencies {
         api(libs.kotlinx.serialization.json)
+        api(libs.kotlinx.coroutines.core)
+        api(libs.okhttp.core)
         api(libs.injekt)
         api(libs.rxJava)
         api(libs.jsoup)
@@ -44,6 +46,11 @@ kotlin {
                 implementation(projects.core.common)
                 api(libs.androidx.preference)
             }
+        }
+
+        getByName("androidHostTest").dependencies {
+            implementation(libs.bundles.test)
+            runtimeOnly(libs.junit.platform.launcher)
         }
     }
 

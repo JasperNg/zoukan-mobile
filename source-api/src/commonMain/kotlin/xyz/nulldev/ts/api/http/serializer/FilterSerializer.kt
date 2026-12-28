@@ -1,5 +1,7 @@
 package xyz.nulldev.ts.api.http.serializer
 
+import eu.kanade.tachiyomi.animesource.model.AnimeFilter
+import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
 import kotlinx.serialization.json.JsonArray
@@ -35,6 +37,22 @@ class FilterSerializer {
         GroupSerializer(this),
         SortSerializer(this),
     )
+
+    fun serialize(filters: AnimeFilterList) = serialize(FilterList(filters.map { it.asSourceFilter() }))
+
+    fun serialize(filter: AnimeFilter<*>): JsonObject = serialize(filter.asSourceFilter())
+
+    fun deserialize(filters: AnimeFilterList, json: JsonArray) {
+        val adapted = FilterList(filters.map { it.asSourceFilter() })
+        deserialize(adapted, json)
+        filters.zip(adapted).forEach { (anime, filter) -> anime.restoreState(filter) }
+    }
+
+    fun deserialize(filter: AnimeFilter<*>, json: JsonObject) {
+        val adapted = filter.asSourceFilter()
+        deserialize(adapted, json)
+        filter.restoreState(adapted)
+    }
 
     fun serialize(filters: FilterList) = buildJsonArray {
         filters.filterIsInstance<Filter<Any?>>().forEach {

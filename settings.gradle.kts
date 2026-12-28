@@ -16,6 +16,9 @@ dependencyResolutionManagement {
         create("sylibs") {
             from(files("gradle/sy.versions.toml"))
         }
+        create("aniyomilibs") {
+            from(files("gradle/aniyomi.versions.toml"))
+        }
     }
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
@@ -35,6 +38,9 @@ include(":core:common")
 include(":data")
 include(":domain")
 include(":i18n")
+include(":i18n-aniyomi")
+include(":i18n-ank")
+include(":i18n-animiru")
 // KMK -->
 include(":i18n-kmk")
 include(":flagkit")
