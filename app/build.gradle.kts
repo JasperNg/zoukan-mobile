@@ -208,6 +208,8 @@ dependencies {
     implementation(projects.sourceLocal)
     implementation(projects.data)
     implementation(projects.domain)
+    implementation(projects.animeData)
+    implementation(projects.animeDomain)
     implementation(projects.presentationCore)
     implementation(projects.presentationWidget)
 
