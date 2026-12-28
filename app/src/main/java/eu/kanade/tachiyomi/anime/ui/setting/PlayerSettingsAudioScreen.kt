@@ -1,0 +1,66 @@
+package eu.kanade.tachiyomi.anime.ui.setting
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import eu.kanade.presentation.anime.setting.textSetting
+import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.more.settings.screen.SearchableSettings
+import eu.kanade.tachiyomi.ui.player.settings.AudioChannels
+import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
+import kotlinx.collections.immutable.toImmutableMap
+import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+
+internal object PlayerSettingsAudioScreen : SearchableSettings {
+    @Suppress("unused")
+    private fun readResolve(): Any = PlayerSettingsAudioScreen
+
+    @ReadOnlyComposable
+    @Composable
+    override fun getTitleRes() = AYMR.strings.pref_player_audio
+
+    @Composable
+    override fun getPreferences(): List<Preference> {
+        val audioPreferences = remember { Injekt.get<AudioPreferences>() }
+
+        val prefLangs = audioPreferences.preferredAudioLanguages()
+        val pitchCorrection = audioPreferences.enablePitchCorrection()
+        val audioChannels = audioPreferences.audioChannels()
+        val boostCapPref = audioPreferences.volumeBoostCap()
+        val boostCap by boostCapPref.collectAsState()
+
+        return listOf(
+            textSetting(
+                preference = prefLangs,
+                title = stringResource(AYMR.strings.pref_player_audio_lang),
+                dialogSubtitle = stringResource(AYMR.strings.pref_player_audio_lang_info),
+                language = true,
+            ),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = pitchCorrection,
+                title = stringResource(AYMR.strings.pref_player_audio_pitch_correction),
+                subtitle = stringResource(AYMR.strings.pref_player_audio_pitch_correction_summary),
+            ),
+            Preference.PreferenceItem.ListPreference(
+                preference = audioChannels,
+                entries = AudioChannels.entries.associateWith {
+                    stringResource(it.titleRes)
+                }.toImmutableMap(),
+                title = stringResource(AYMR.strings.pref_player_audio_channels),
+            ),
+            Preference.PreferenceItem.SliderPreference(
+                value = boostCap,
+                valueRange = 0..200,
+                steps = 0,
+                title = stringResource(AYMR.strings.pref_player_audio_boost_cap),
+                valueString = boostCap.toString(),
+                onValueChanged = { boostCapPref.set(it) },
+            ),
+        )
+    }
+}
