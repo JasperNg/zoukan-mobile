@@ -118,6 +118,21 @@ android {
                 "libimagedecoder",
                 "libquickjs",
                 "libsqlite3x",
+                "libavcodec",
+                "libavdevice",
+                "libavfilter",
+                "libavformat",
+                "libavutil",
+                "libc++_shared",
+                "libffmpegkit",
+                "libffmpegkit_abidetect",
+                "libgojni",
+                "libmpv",
+                "libplayer",
+                "libpostproc",
+                "libswresample",
+                "libswscale",
+                "libxml2",
             )
                 .map { "**/$it.so" }
         }
@@ -177,6 +192,9 @@ kotlin {
 
 dependencies {
     implementation(projects.i18n)
+    implementation(projects.i18nAniyomi)
+    implementation(projects.i18nAnk)
+    implementation(projects.i18nAnimiru)
     // KMK -->
     implementation(projects.i18nKmk)
     // KMK <--
@@ -211,6 +229,17 @@ dependencies {
     implementation(libs.androidx.paging.compose)
 
     implementation(libs.androidx.sqlite.bundled)
+
+    // Anime playback and local streaming
+    implementation(aniyomilibs.mpv.lib)
+    implementation(aniyomilibs.ffmpeg.kit)
+    implementation(aniyomilibs.arthenica.smartexceptions)
+    implementation(aniyomilibs.compose.constraintlayout)
+    implementation(aniyomilibs.mediasession)
+    implementation(aniyomilibs.seeker)
+    implementation(aniyomilibs.truetypeparser)
+    implementation(aniyomilibs.nanohttpd)
+    implementation(aniyomilibs.torrentserver)
 
     // SY -->
     implementation(sylibs.sqlcipher)
