@@ -32,6 +32,8 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 rootProject.name = "Komikku"
 include(":app")
+include(":anime-domain")
+include(":anime-data")
 include(":core-metadata")
 include(":core:archive")
 include(":core:common")
