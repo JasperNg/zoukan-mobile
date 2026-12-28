@@ -12,7 +12,13 @@ class NetworkPreferences(
         return preferenceStore.getBoolean("verbose_logging", verboseLogging)
     } KMK <-- */
 
-    val dohProvider: Preference<Int> = preferenceStore.getInt("doh_provider", -1)
+    val dohProvider: Preference<Int> = preferenceStore.getObjectFromInt(
+        key = "doh_provider",
+        defaultValue = -1,
+        serializer = { it },
+        // ID 2 was retired. Preserve all other provider IDs in existing backups.
+        deserializer = { if (it == 2) -1 else it },
+    )
 
     val defaultUserAgent: Preference<String> = preferenceStore.getString(
         "default_user_agent",

@@ -143,52 +143,13 @@ class AboutScreen : Screen() {
                             },
                         )
                     }
-                }
 
-                // KMK -->
-                item {
-                    TextPreferenceWidget(
-                        title = stringResource(MR.strings.whats_new),
-                        widget = {
-                            AnimatedVisibility(visible = isCheckingWhatsNew) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(28.dp),
-                                    strokeWidth = 3.dp,
-                                )
-                            }
-                        },
-                        onPreferenceClick = {
-                            if (!isCheckingWhatsNew) {
-                                scope.launch {
-                                    isCheckingWhatsNew = true
-
-                                    getReleaseNotes(
-                                        context = context,
-                                        onAvailableUpdate = { result ->
-                                            val whatsNewScreen = WhatsNewScreen(
-                                                currentVersion = BuildConfig.VERSION_NAME,
-                                                versionName = result.release.version,
-                                                changelogInfo = result.release.info,
-                                                releaseLink = result.release.releaseLink,
-                                            )
-                                            navigator.push(whatsNewScreen)
-                                        },
-                                        onFinish = {
-                                            isCheckingWhatsNew = false
-                                        },
-                                    )
-                                }
-                            }
-                        },
-                    )
-                }
-
-                if (isReleaseBuildType || isDebugBuildType) {
+                    // KMK -->
                     item {
                         TextPreferenceWidget(
-                            title = stringResource(KMR.strings.whats_coming),
+                            title = stringResource(MR.strings.whats_new),
                             widget = {
-                                AnimatedVisibility(visible = isCheckingWhatsComing) {
+                                AnimatedVisibility(visible = isCheckingWhatsNew) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(28.dp),
                                         strokeWidth = 3.dp,
@@ -196,33 +157,72 @@ class AboutScreen : Screen() {
                                 }
                             },
                             onPreferenceClick = {
-                                if (!isCheckingWhatsComing) {
+                                if (!isCheckingWhatsNew) {
                                     scope.launch {
-                                        isCheckingWhatsComing = true
+                                        isCheckingWhatsNew = true
 
-                                        checkVersion(
+                                        getReleaseNotes(
                                             context = context,
                                             onAvailableUpdate = { result ->
-                                                val updateScreen = ComingUpdatesScreen(
+                                                val whatsNewScreen = WhatsNewScreen(
+                                                    currentVersion = BuildConfig.VERSION_NAME,
                                                     versionName = result.release.version,
                                                     changelogInfo = result.release.info,
                                                     releaseLink = result.release.releaseLink,
-                                                    downloadLink = result.release.downloadLink,
                                                 )
-                                                navigator.push(updateScreen)
+                                                navigator.push(whatsNewScreen)
                                             },
                                             onFinish = {
-                                                isCheckingWhatsComing = false
+                                                isCheckingWhatsNew = false
                                             },
-                                            peekIntoPreview = true,
                                         )
                                     }
                                 }
                             },
                         )
                     }
+
+                    if (isReleaseBuildType || isDebugBuildType) {
+                        item {
+                            TextPreferenceWidget(
+                                title = stringResource(KMR.strings.whats_coming),
+                                widget = {
+                                    AnimatedVisibility(visible = isCheckingWhatsComing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(28.dp),
+                                            strokeWidth = 3.dp,
+                                        )
+                                    }
+                                },
+                                onPreferenceClick = {
+                                    if (!isCheckingWhatsComing) {
+                                        scope.launch {
+                                            isCheckingWhatsComing = true
+
+                                            checkVersion(
+                                                context = context,
+                                                onAvailableUpdate = { result ->
+                                                    val updateScreen = ComingUpdatesScreen(
+                                                        versionName = result.release.version,
+                                                        changelogInfo = result.release.info,
+                                                        releaseLink = result.release.releaseLink,
+                                                        downloadLink = result.release.downloadLink,
+                                                    )
+                                                    navigator.push(updateScreen)
+                                                },
+                                                onFinish = {
+                                                    isCheckingWhatsComing = false
+                                                },
+                                                peekIntoPreview = true,
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    // KMK <--
                 }
-                // KMK <--
 
                 item {
                     TextPreferenceWidget(

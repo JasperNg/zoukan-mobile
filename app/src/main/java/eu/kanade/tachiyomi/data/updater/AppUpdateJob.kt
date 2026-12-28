@@ -42,6 +42,8 @@ class AppUpdateJob(private val context: Context, workerParams: WorkerParameters)
         private const val TAG = "AppUpdateChecker"
 
         fun setupTask(context: Context) {
+            if (!updaterEnabled) return
+
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()

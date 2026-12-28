@@ -141,21 +141,11 @@
 # XmlUtil
 -keep public enum nl.adaptivity.xmlutil.EventType { *; }
 
-# Firebase
--keep class com.google.firebase.installations.** { *; }
--keep interface com.google.firebase.installations.** { *; }
-
 # Methods called by Shizuku only
 -keepclassmembers class mihon.app.shizuku.ShellInterface {
     public <init>();
     public void destroy();
 }
-
-# Google Drive
--keep class com.google.api.services.** { *; }
-
-# Google OAuth
--keep class com.google.api.client.** { *; }
 
 # SY -->
 # SqlCipher
@@ -188,13 +178,8 @@
 # === RxBinding
 -dontwarn com.google.auto.value.AutoValue
 
-# === Crashlytics
--keepattributes *Annotation*
+# Keep source locations in local crash logs
 -keepattributes SourceFile,LineNumberTable
--keep class com.crashlytics.** { *; }
--dontwarn com.crashlytics.**
--keep class com.google.firebase.crashlytics.** { *; }
--keep public class * extends java.lang.Exception  # Optional: Keep custom exceptions.
 
 # === Humanize + Guava: https://github.com/google/guava/wiki/UsingProGuardWithGuava
 -dontwarn javax.lang.model.element.Modifier
@@ -297,9 +282,6 @@
  -keepattributes Signature
  -keep,allowoptimization class kotlin.coroutines.Continuation
  -keep,allowoptimization class * extends uy.kohesive.injekt.api.TypeReference
-
- # Keep apache http client
- -keep class org.apache.http.** { *; }
 
 # Suggested rules
 -dontwarn com.oracle.svm.core.annotate.AutomaticFeature

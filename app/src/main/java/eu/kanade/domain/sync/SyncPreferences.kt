@@ -17,7 +17,14 @@ class SyncPreferences(
     val lastSyncEtag: Preference<String> = preferenceStore.getString("sync_etag", "")
 
     val syncInterval: Preference<Int> = preferenceStore.getInt("sync_interval", 0)
-    val syncService: Preference<Int> = preferenceStore.getInt("sync_service", 0)
+
+    // Restored backups may contain a retired provider ID. Show and treat it as disabled.
+    val syncService: Preference<Int> = preferenceStore.getObjectFromInt(
+        key = "sync_service",
+        defaultValue = SyncManager.SyncService.NONE.value,
+        serializer = { it },
+        deserializer = { SyncManager.SyncService.fromInt(it).value },
+    )
 
     // KMK -->
     val webDavUrl: Preference<String> = preferenceStore.getString("connection_webdav_url", "")
@@ -25,16 +32,6 @@ class SyncPreferences(
     val webDavPassword: Preference<String> = preferenceStore.getString("connection_webdav_password", "")
     val webDavFolder: Preference<String> = preferenceStore.getString("connection_webdav_folder", "komikku")
     // KMK <--
-
-    val googleDriveAccessToken: Preference<String> = preferenceStore.getString(
-        Preference.appStateKey("connection_google_drive_access_token"),
-        "",
-    )
-
-    val googleDriveRefreshToken: Preference<String> = preferenceStore.getString(
-        Preference.appStateKey("connection_google_drive_refresh_token"),
-        "",
-    )
 
     fun uniqueDeviceID(): String {
         val uniqueIDPreference = preferenceStore.getString(Preference.appStateKey("unique_device_id"), "")

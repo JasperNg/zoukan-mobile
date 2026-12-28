@@ -5,7 +5,6 @@ import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import mihon.core.migration.Migration
 import mihon.core.migration.MigrationContext
-import tachiyomi.core.common.preference.Preference
 
 /**
  * Migrates sync preference storage keys to namespaced forms so that
@@ -28,9 +27,6 @@ class SyncPrefKeyMigration : Migration {
             "webdav_username" to "connection_webdav_username",
             "webdav_password" to "connection_webdav_password",
             "webdav_folder" to "connection_webdav_folder",
-            // Google Drive tokens — appStateKey() prepends "__APP_STATE_"
-            Preference.appStateKey("google_drive_access_token") to Preference.appStateKey("connection_google_drive_access_token"),
-            Preference.appStateKey("google_drive_refresh_token") to Preference.appStateKey("connection_google_drive_refresh_token"),
         )
 
         val booleanRenames = listOf(
