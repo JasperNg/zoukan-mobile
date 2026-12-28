@@ -31,6 +31,7 @@ class PreferenceModule(val app: Application) : InjektModule {
         addSingletonFactory<PreferenceStore> {
             AndroidPreferenceStore(app)
         }
+        importModule(AnimePreferenceModule())
         addSingletonFactory {
             NetworkPreferences(
                 preferenceStore = get(),

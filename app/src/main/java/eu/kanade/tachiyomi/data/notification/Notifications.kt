@@ -79,6 +79,10 @@ object Notifications {
     const val CHANNEL_INCOGNITO_MODE = "incognito_mode_channel"
     const val ID_INCOGNITO_MODE = -701
 
+    // The torrent service creates its channel on first use.
+    const val CHANNEL_TORRENT_SERVER = "torrent_server_channel"
+    const val ID_TORRENT_SERVER = -901
+
     // AM (DISCORD) -->
     /**
      * Notification channel used for Discord RPC

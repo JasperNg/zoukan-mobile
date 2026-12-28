@@ -26,6 +26,11 @@
 -keep,allowoptimization class uy.kohesive.injekt.** { public protected *; }
 -keep,allowoptimization class com.squareup.zstd.** { public protected *; }
 
+# Native playback callbacks and extension APIs. TorrServer ships its own Go JNI keep rules.
+-keep,allowoptimization class is.xyz.mpv.** { *; }
+-keep,allowoptimization class com.arthenica.** { public protected *; }
+-keep,allowoptimization class eu.kanade.tachiyomi.torrentutils.** { public protected *; }
+
 # Debug functions
 -keep,allowoptimization class exh.debug.DebugFunctions { public *; }
 
