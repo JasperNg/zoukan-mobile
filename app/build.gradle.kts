@@ -341,6 +341,7 @@ dependencies {
 
     // Instrumentation / E2E Tests
     debugImplementation(libs.androidx.compose.uiTestManifest)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.uiTestJunit4)
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.junit)
