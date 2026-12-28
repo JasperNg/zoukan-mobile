@@ -8,12 +8,14 @@ import android.util.AttributeSet
 import android.view.SurfaceHolder
 import androidx.annotation.MainThread
 import coil3.imageLoader
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import tachiyomi.core.common.util.system.MemoryTier
 
 /** The JNI bindings, BaseMPVView and Utils are supplied by mpv-android-lib. */
 abstract class MPVView(context: Context, attributes: AttributeSet?) : BaseMPVView(context, attributes) {
     private var session: MpvSession? = null
-    private var surfaceAttached = false
+    private val surfaceAttached = MutableStateFlow(false)
     var isExiting = false
 
     @MainThread
@@ -45,15 +47,21 @@ abstract class MPVView(context: Context, attributes: AttributeSet?) : BaseMPVVie
 
     protected abstract fun configurePlayer()
 
+    /** A local file can be ready before Compose adds this view to the window. */
+    @MainThread
+    internal suspend fun awaitSurface() {
+        surfaceAttached.first { it }
+    }
+
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (surfaceAttached || mpv?.isInitialized != true) return
+        if (surfaceAttached.value || mpv?.isInitialized != true) return
         super.surfaceCreated(holder)
-        surfaceAttached = true
+        surfaceAttached.value = true
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        if (!surfaceAttached) return
-        surfaceAttached = false
+        if (!surfaceAttached.value) return
+        surfaceAttached.value = false
         super.surfaceDestroyed(holder)
     }
 

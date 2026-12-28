@@ -567,6 +567,8 @@ class PlayerActivity : BaseActivity() {
         fileJob = lifecycleScope.launch {
             try {
                 val url = video.playbackUrl(applicationContext)
+                // MPV needs the attached Android surface before initializing the video output.
+                player.awaitSurface()
                 if (!active || viewModel.currentVideo.value !== video) return@launch
                 val source = viewModel.currentSource.value as? AnimeHttpSource
                 val headers = if (viewModel.isEpisodeOnline.value) video.headers ?: source?.headers else null

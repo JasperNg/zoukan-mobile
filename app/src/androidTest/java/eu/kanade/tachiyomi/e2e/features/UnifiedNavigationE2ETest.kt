@@ -13,12 +13,16 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.AppTheme
 import org.junit.Test
 import org.junit.runner.RunWith
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 @RunWith(AndroidJUnit4::class)
 internal class UnifiedNavigationE2ETest : FeatureE2ETest() {
@@ -110,6 +114,8 @@ internal class UnifiedNavigationE2ETest : FeatureE2ETest() {
 
     @Test
     fun settingsOpensAppearanceReaderPlayerButtonsBothStoresAndTracking() {
+        // Appearance only displays the palette editor for the custom theme.
+        setForTest(Injekt.get<UiPreferences>().appTheme, AppTheme.CUSTOM)
         openSettings()
         scrollTo(hasText(label(MR.strings.pref_category_appearance))).performClick()
         scrollTo(hasText(label(KMR.strings.pref_custom_color)))

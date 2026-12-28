@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.e2e.ram
 import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.core.view.allViews
 import androidx.lifecycle.Lifecycle
 import androidx.test.annotation.UiThreadTest
@@ -164,6 +165,7 @@ class LowRamPerformanceE2ETest {
         val runtime = Runtime.getRuntime()
         val used = runtime.totalMemory() - runtime.freeMemory()
         val max = runtime.maxMemory()
+        Log.i("ZoukanMemoryE2E", "Cycle ${cycle + 1} $phase used=$used max=$max bytes")
         assertTrue("Cycle ${cycle + 1} $phase used $used of $max bytes", used < max * 3 / 4)
     }
 
