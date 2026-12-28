@@ -1,4 +1,4 @@
-# Project documents and agent instructions (intentionally untracked)
+﻿# Project documents and agent instructions (intentionally untracked)
 AGENTS.md
 agents.md
 PROJECT.md
@@ -20,10 +20,10 @@ docs/
 *.class
 
 # Generated files
-bin/
-gen/
-out/
-release/
+/bin/
+/gen/
+/out/
+/release/
 
 # Gradle files
 .gradle/
