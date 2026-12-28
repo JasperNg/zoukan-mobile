@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.backup.restore
 
 import android.content.Context
 import android.net.Uri
+import eu.kanade.tachiyomi.data.backup.AnimeBackupData
 import eu.kanade.tachiyomi.data.backup.BackupDecoder
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
@@ -11,6 +12,9 @@ import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSavedSearch
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
+import eu.kanade.tachiyomi.data.backup.restore.merge.BackupMerger
+import eu.kanade.tachiyomi.data.backup.restore.merge.SqlAnimeRestoreStore
+import eu.kanade.tachiyomi.data.backup.restore.merge.SqlMangaRestoreStore
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CategoriesRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.ExtensionStoreRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.FeedRestorer
@@ -20,9 +24,11 @@ import eu.kanade.tachiyomi.data.backup.restore.restorers.SavedSearchRestorer
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -35,18 +41,15 @@ class BackupRestorer(
     private val context: Context,
     private val notifier: BackupNotifier,
     private val isSync: Boolean,
-
-    private val categoriesRestorer: CategoriesRestorer = CategoriesRestorer(),
-    private val preferenceRestorer: PreferenceRestorer = PreferenceRestorer(context),
-    private val extensionStoreRestorer: ExtensionStoreRestorer = ExtensionStoreRestorer(),
-    private val mangaRestorer: MangaRestorer = MangaRestorer(isSync),
-    // SY -->
-    private val savedSearchRestorer: SavedSearchRestorer = SavedSearchRestorer(),
-    // SY <--
-    // KMK -->
-    private val feedRestorer: FeedRestorer = FeedRestorer(),
-    // KMK <--
 ) {
+    private val preferenceRestorer by lazy { PreferenceRestorer(context, onlyMissing = !isSync) }
+
+    // These are only used for the pre-existing sync contract.
+    private val categoriesRestorer by lazy { CategoriesRestorer() }
+    private val extensionStoreRestorer by lazy { ExtensionStoreRestorer() }
+    private val mangaRestorer by lazy { MangaRestorer(isSync = true) }
+    private val savedSearchRestorer by lazy { SavedSearchRestorer() }
+    private val feedRestorer by lazy { FeedRestorer() }
 
     private var restoreAmount = 0
     private var restoreProgress = 0
@@ -57,10 +60,14 @@ class BackupRestorer(
      */
     private var sourceMapping: Map<Long, String> = emptyMap()
 
-    suspend fun restore(uri: Uri, options: RestoreOptions) {
+    suspend fun restore(uri: Uri, options: RestoreOptions, scope: RestoreScope = RestoreScope.UNIFIED) {
         val startTime = System.currentTimeMillis()
 
-        restoreFromFile(uri, options)
+        if (isSync) {
+            restoreSync(uri, options)
+        } else {
+            withContext(Dispatchers.IO) { mergeBackup(uri, options, scope) }
+        }
 
         val time = System.currentTimeMillis() - startTime
 
@@ -75,8 +82,33 @@ class BackupRestorer(
         )
     }
 
-    private suspend fun restoreFromFile(uri: Uri, options: RestoreOptions) {
-        val backup = BackupDecoder(context).decode(uri)
+    private suspend fun mergeBackup(uri: Uri, options: RestoreOptions, scope: RestoreScope) {
+        val backup = BackupDecoder(context).decode(uri, scope)
+        val amount = if (options.libraryEntries) backup.backupManga.size + backup.backupAnime.size else 0
+        AnimeBackupData(context).use { anime ->
+            BackupMerger(
+                mangaStore = { SqlMangaRestoreStore() },
+                animeStore = { SqlAnimeRestoreStore(anime.database, anime.edits) },
+                onProgress = { title ->
+                    with(notifier) {
+                        showRestoreProgress(title, ++restoreProgress, amount).show(Notifications.ID_RESTORE_PROGRESS)
+                    }
+                },
+                onError = { errors.add(Date() to it) },
+            ).restore(backup, scope, options)
+        }
+        // Preferences are shared across libraries and source IDs can overlap.
+        if (scope != RestoreScope.UNIFIED) return
+        if (options.appSettings && backup.backupPreferences.isNotEmpty()) {
+            preferenceRestorer.restoreApp(backup.backupPreferences, backup.backupCategories.takeIf { options.categories })
+        }
+        if (options.sourceSettings && backup.backupSourcePreferences.isNotEmpty()) {
+            preferenceRestorer.restoreSource(backup.backupSourcePreferences)
+        }
+    }
+
+    private suspend fun restoreSync(uri: Uri, options: RestoreOptions) {
+        val backup = BackupDecoder(context).decodeForSync(uri)
 
         // Store source mapping for error messages
         val backupMaps = backup.backupSources

@@ -32,6 +32,7 @@ class PreferenceRestorer(
     private val context: Context,
     private val getCategories: GetCategories = Injekt.get(),
     private val preferenceStore: PreferenceStore = Injekt.get(),
+    private val onlyMissing: Boolean = true,
 ) {
     suspend fun restoreApp(
         preferences: List<BackupPreference>,
@@ -68,7 +69,9 @@ class PreferenceRestorer(
         val categoriesByName = allCategories.associateBy { it.name }
         val backupCategoriesById = backupCategories?.associateBy { it.id.toString() }.orEmpty()
         val prefs = preferenceStore.getAll()
+        val existing = prefs.keys.toMutableSet()
         toRestore.forEach { (key, value) ->
+            if (onlyMissing && !existing.add(key)) return@forEach
             try {
                 when (value) {
                     is IntPreferenceValue -> {

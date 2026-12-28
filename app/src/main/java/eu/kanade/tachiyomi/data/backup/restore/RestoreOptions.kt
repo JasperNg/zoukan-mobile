@@ -14,6 +14,7 @@ data class RestoreOptions(
     // SY -->
     val savedSearchesFeeds: Boolean = true,
     // SY <--
+    val customButtons: Boolean = true,
 ) {
 
     fun asBooleanArray() = booleanArrayOf(
@@ -25,6 +26,7 @@ data class RestoreOptions(
         // SY -->
         savedSearchesFeeds,
         // SY <--
+        customButtons,
     )
 
     fun canRestore() =
@@ -33,7 +35,7 @@ data class RestoreOptions(
             appSettings ||
             extensionStores ||
             sourceSettings /* SY --> */ ||
-            savedSearchesFeeds /* SY <-- */
+            savedSearchesFeeds || customButtons
 
     companion object {
         val options = persistentListOf(
@@ -62,6 +64,11 @@ data class RestoreOptions(
                 getter = RestoreOptions::sourceSettings,
                 setter = { options, enabled -> options.copy(sourceSettings = enabled) },
             ),
+            Entry(
+                label = KMR.strings.backup_custom_buttons,
+                getter = RestoreOptions::customButtons,
+                setter = { options, enabled -> options.copy(customButtons = enabled) },
+            ),
             // SY -->
             Entry(
                 // KMK-->
@@ -82,6 +89,7 @@ data class RestoreOptions(
             // SY -->
             savedSearchesFeeds = array[5],
             // SY <--
+            customButtons = array.getOrElse(6) { true },
         )
     }
 

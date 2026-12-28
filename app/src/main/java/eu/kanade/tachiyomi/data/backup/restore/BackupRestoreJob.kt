@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.net.toUri
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
@@ -53,7 +54,7 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
         setForegroundSafely()
 
         return try {
-            BackupRestorer(context, notifier, isSync).restore(uri, options)
+            BackupRestorer(context, notifier, isSync).restore(uri, options, scopeOf(inputData))
             Result.success()
         } catch (e: Exception) {
             if (e is CancellationException) {
@@ -89,20 +90,25 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
             return context.workManager.isRunning(TAG)
         }
 
+        internal fun scopeOf(input: Data) = input.getString(SCOPE_KEY)?.let(RestoreScope::valueOf) ?: RestoreScope.UNIFIED
+
+        internal fun restoreInput(uri: String, options: RestoreOptions, sync: Boolean, scope: RestoreScope) = workDataOf(
+            LOCATION_URI_KEY to uri,
+            SYNC_KEY to sync,
+            OPTIONS_KEY to options.asBooleanArray(),
+            SCOPE_KEY to scope.name,
+        )
+
         fun start(
             context: Context,
             uri: Uri,
             options: RestoreOptions,
             sync: Boolean = false,
+            scope: RestoreScope = RestoreScope.UNIFIED,
         ) {
-            val inputData = workDataOf(
-                LOCATION_URI_KEY to uri.toString(),
-                SYNC_KEY to sync,
-                OPTIONS_KEY to options.asBooleanArray(),
-            )
             val request = OneTimeWorkRequestBuilder<BackupRestoreJob>()
                 .addTag(TAG)
-                .setInputData(inputData)
+                .setInputData(restoreInput(uri.toString(), options, sync, scope))
                 .build()
             context.workManager.enqueueUniqueWork(TAG, ExistingWorkPolicy.KEEP, request)
         }
@@ -122,3 +128,4 @@ private const val TAG = "BackupRestore"
 private const val LOCATION_URI_KEY = "location_uri" // String
 private const val SYNC_KEY = "sync" // Boolean
 private const val OPTIONS_KEY = "options" // BooleanArray
+private const val SCOPE_KEY = "restore_scope"

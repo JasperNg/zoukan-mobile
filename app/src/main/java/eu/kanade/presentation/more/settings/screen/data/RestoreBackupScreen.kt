@@ -22,6 +22,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.core.net.toUri
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
+import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
@@ -30,36 +31,51 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.backup.BackupFileValidator
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
+import eu.kanade.tachiyomi.data.backup.restore.RestoreScope
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import kotlinx.coroutines.flow.update
+import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.components.LazyColumnWithAction
 import tachiyomi.presentation.core.components.SectionCard
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.screens.LoadingScreen
 
 class RestoreBackupScreen(
     private val uri: String,
+    private val scope: RestoreScope = RestoreScope.UNIFIED,
 ) : Screen() {
 
     @Composable
     override fun Content() {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
-        val model = rememberScreenModel { RestoreBackupScreenModel(context, uri) }
+        val model = rememberScreenModel { RestoreBackupScreenModel(context.applicationContext, uri, scope) }
         val state by model.state.collectAsState()
 
         Scaffold(
             topBar = {
                 AppBar(
-                    title = stringResource(MR.strings.pref_restore_backup),
+                    title = stringResource(
+                        when (scope) {
+                            RestoreScope.UNIFIED -> MR.strings.pref_restore_backup
+                            RestoreScope.MANGA_ONLY -> KMR.strings.backup_restore_manga
+                            RestoreScope.ANIME_ONLY -> KMR.strings.backup_restore_anime
+                        },
+                    ),
                     navigateUp = navigator::pop,
                     scrollBehavior = it,
                 )
             },
         ) { contentPadding ->
+            if (!state.canRestore && state.error == null) {
+                LoadingScreen()
+                return@Scaffold
+            }
             LazyColumnWithAction(
                 contentPadding = contentPadding,
                 actionLabel = stringResource(MR.strings.action_restore),
@@ -78,7 +94,12 @@ class RestoreBackupScreen(
                 if (state.canRestore) {
                     item {
                         SectionCard {
-                            RestoreOptions.options.forEach { option ->
+                            Text(
+                                text = stringResource(KMR.strings.backup_restore_merge_info),
+                                modifier = Modifier.padding(MaterialTheme.padding.medium),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            RestoreOptions.options.filter { it.getter(state.available) }.forEach { option ->
                                 LabeledCheckbox(
                                     label = stringResource(option.label),
                                     checked = option.getter(state.options),
@@ -167,10 +188,11 @@ class RestoreBackupScreen(
 private class RestoreBackupScreenModel(
     private val context: Context,
     private val uri: String,
+    private val scope: RestoreScope,
 ) : StateScreenModel<RestoreBackupScreenModel.State>(State()) {
 
     init {
-        validate(uri.toUri())
+        screenModelScope.launchIO { validate(uri.toUri()) }
     }
 
     fun toggle(setter: (RestoreOptions, Boolean) -> RestoreOptions, enabled: Boolean) {
@@ -186,36 +208,29 @@ private class RestoreBackupScreenModel(
             context = context,
             uri = uri.toUri(),
             options = state.value.options,
+            scope = scope,
         )
     }
 
     private fun validate(uri: Uri) {
         val results = try {
-            BackupFileValidator(context).validate(uri)
+            BackupFileValidator(context).validate(uri, scope)
         } catch (e: Exception) {
-            setError(
-                error = InvalidRestore(uri, e.message.toString()),
-                canRestore = false,
-            )
+            mutableState.update { it.copy(error = InvalidRestore(uri, e.message.toString())) }
             return
         }
 
-        if (results.missingSources.isNotEmpty() || results.missingTrackers.isNotEmpty()) {
-            setError(
-                error = MissingRestoreComponents(uri, results.missingSources, results.missingTrackers),
-                canRestore = true,
-            )
-            return
+        val warning = if (results.missingSources.isNotEmpty() || results.missingTrackers.isNotEmpty()) {
+            MissingRestoreComponents(uri, results.missingSources, results.missingTrackers)
+        } else {
+            null
         }
-
-        setError(error = null, canRestore = true)
-    }
-
-    private fun setError(error: Any?, canRestore: Boolean) {
         mutableState.update {
             it.copy(
-                error = error,
-                canRestore = canRestore,
+                error = warning,
+                canRestore = true,
+                available = results.available,
+                options = results.available,
             )
         }
     }
@@ -224,6 +239,7 @@ private class RestoreBackupScreenModel(
     data class State(
         val error: Any? = null,
         val canRestore: Boolean = false,
+        val available: RestoreOptions = RestoreOptions(),
         val options: RestoreOptions = RestoreOptions(),
     )
 }

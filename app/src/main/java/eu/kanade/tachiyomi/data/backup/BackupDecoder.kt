@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.backup
 import android.content.Context
 import android.net.Uri
 import eu.kanade.tachiyomi.data.backup.models.Backup
+import eu.kanade.tachiyomi.data.backup.restore.RestoreScope
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.protobuf.ProtoBuf
 import okio.buffer
@@ -21,7 +22,13 @@ class BackupDecoder(
     /**
      * Decode a potentially-gzipped backup.
      */
-    fun decode(uri: Uri): Backup {
+    fun decode(uri: Uri, scope: RestoreScope = RestoreScope.UNIFIED): Backup =
+        read(uri) { BackupCodec(parser).decode(it, scope) }
+
+    // Sync has its own merge contract, including clear operations and manga-only payloads.
+    internal fun decodeForSync(uri: Uri): Backup = read(uri) { parser.decodeFromByteArray(Backup.serializer(), it) }
+
+    private fun read(uri: Uri, decode: (ByteArray) -> Backup): Backup {
         return context.contentResolver.openInputStream(uri)!!.use { inputStream ->
             val source = inputStream.source().buffer()
 
@@ -38,7 +45,7 @@ class BackupDecoder(
             }.use { it.readByteArray() }
 
             try {
-                parser.decodeFromByteArray(Backup.serializer(), backupString)
+                decode(backupString)
             } catch (_: SerializationException) {
                 throw IOException(context.stringResource(MR.strings.invalid_backup_file_unknown))
             }
