@@ -8,6 +8,7 @@ import androidx.core.net.toUri
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
@@ -52,7 +53,7 @@ class BackupCreateJob(private val context: Context, workerParams: WorkerParamete
             ?: BackupOptions()
 
         return try {
-            val location = BackupCreator(context, isAutoBackup).backup(uri, options)
+            val location = BackupCreator(context, isAutoBackup).backup(uri, options, scopeOf(inputData))
             if (!isAutoBackup) {
                 notifier.showBackupComplete(UniFile.fromUri(context, location.toUri())!!)
             }
@@ -105,7 +106,7 @@ class BackupCreateJob(private val context: Context, workerParams: WorkerParamete
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.MINUTES)
                     .addTag(TAG_AUTO)
                     .setConstraints(constraints)
-                    .setInputData(workDataOf(IS_AUTO_BACKUP_KEY to true))
+                    .setInputData(workDataOf(IS_AUTO_BACKUP_KEY to true, SCOPE_KEY to BackupScope.UNIFIED.name))
                     .build()
 
                 context.workManager.enqueueUniquePeriodicWork(TAG_AUTO, ExistingPeriodicWorkPolicy.UPDATE, request)
@@ -114,15 +115,19 @@ class BackupCreateJob(private val context: Context, workerParams: WorkerParamete
             }
         }
 
-        fun startNow(context: Context, uri: Uri, options: BackupOptions) {
-            val inputData = workDataOf(
-                IS_AUTO_BACKUP_KEY to false,
-                LOCATION_URI_KEY to uri.toString(),
-                OPTIONS_KEY to options.asBooleanArray(),
-            )
+        internal fun scopeOf(input: Data) = input.getString(SCOPE_KEY)?.let(BackupScope::valueOf) ?: BackupScope.UNIFIED
+
+        internal fun manualInput(uri: String, options: BackupOptions, scope: BackupScope) = workDataOf(
+            IS_AUTO_BACKUP_KEY to false,
+            LOCATION_URI_KEY to uri,
+            OPTIONS_KEY to options.forScope(scope).asBooleanArray(),
+            SCOPE_KEY to scope.name,
+        )
+
+        fun startNow(context: Context, uri: Uri, options: BackupOptions, scope: BackupScope = BackupScope.UNIFIED) {
             val request = OneTimeWorkRequestBuilder<BackupCreateJob>()
                 .addTag(TAG_MANUAL)
-                .setInputData(inputData)
+                .setInputData(manualInput(uri.toString(), options, scope))
                 .build()
             context.workManager.enqueueUniqueWork(TAG_MANUAL, ExistingWorkPolicy.KEEP, request)
         }
@@ -147,3 +152,4 @@ private const val TAG_MANUAL = "$TAG_AUTO:manual"
 private const val IS_AUTO_BACKUP_KEY = "is_auto_backup" // Boolean
 private const val LOCATION_URI_KEY = "location_uri" // String
 private const val OPTIONS_KEY = "options" // BooleanArray
+private const val SCOPE_KEY = "backup_scope"

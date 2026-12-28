@@ -1,5 +1,9 @@
 package eu.kanade.tachiyomi.data.backup.create.creators
 
+import eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource
+import eu.kanade.tachiyomi.animesource.preferenceKey
+import eu.kanade.tachiyomi.animesource.sourcePreferences
+import eu.kanade.tachiyomi.data.backup.AnimeBackupData
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
 import eu.kanade.tachiyomi.data.backup.models.BooleanPreferenceValue
@@ -34,6 +38,19 @@ class PreferenceBackupCreator(
     fun createSource(includePrivatePreferences: Boolean): List<BackupSourcePreferences> {
         return sourceManager.getAll()
             .filterIsInstance<ConfigurableSource>()
+            .map {
+                BackupSourcePreferences(
+                    it.preferenceKey(),
+                    it.sourcePreferences().all.toBackupPreferences()
+                        .withPrivatePreferences(includePrivatePreferences),
+                )
+            }
+            .filter { it.prefs.isNotEmpty() }
+    }
+
+    internal fun createAnimeSource(includePrivatePreferences: Boolean): List<BackupSourcePreferences> {
+        return AnimeBackupData.sourceManager?.getCatalogueSources().orEmpty()
+            .filterIsInstance<ConfigurableAnimeSource>()
             .map {
                 BackupSourcePreferences(
                     it.preferenceKey(),

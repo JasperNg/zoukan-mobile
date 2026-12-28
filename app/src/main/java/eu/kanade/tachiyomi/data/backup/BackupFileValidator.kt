@@ -2,32 +2,47 @@ package eu.kanade.tachiyomi.data.backup
 
 import android.content.Context
 import android.net.Uri
+import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
+import eu.kanade.tachiyomi.data.backup.restore.RestoreScope
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.source.service.SourceManager
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
+import tachiyomi.i18n.kmk.KMR
+import uy.kohesive.injekt.injectLazy
 
 class BackupFileValidator(
     private val context: Context,
-
-    private val sourceManager: SourceManager = Injekt.get(),
-    private val trackerManager: TrackerManager = Injekt.get(),
 ) {
+    private val sourceManager: SourceManager by injectLazy()
+    private val trackerManager: TrackerManager by injectLazy()
 
     /**
      * Checks for critical backup file data.
      *
      * @return List of missing sources or missing trackers.
      */
-    fun validate(uri: Uri): Results {
+    fun validate(uri: Uri, scope: RestoreScope = RestoreScope.UNIFIED, forRestore: Boolean = true): Results {
         val backup = try {
-            BackupDecoder(context).decode(uri)
+            BackupDecoder(context).decode(uri, scope)
         } catch (e: Exception) {
             throw IllegalStateException(e)
         }
 
+        val available = RestoreOptions(
+            libraryEntries = backup.backupManga.isNotEmpty() || backup.backupAnime.isNotEmpty(),
+            categories = backup.backupCategories.isNotEmpty() || backup.backupAnimeCategories.isNotEmpty(),
+            appSettings = backup.backupPreferences.isNotEmpty(),
+            sourceSettings = backup.backupSourcePreferences.isNotEmpty(),
+            extensionStores = backup.backupExtensionStores.isNotEmpty() || backup.backupAnimeExtensionStores.isNotEmpty(),
+            customButtons = backup.backupCustomButton.isNotEmpty(),
+            savedSearchesFeeds = backup.backupSavedSearches.isNotEmpty() || backup.backupFeeds.isNotEmpty() ||
+                backup.backupAnimeSavedSearches.isNotEmpty() || backup.backupAnimeFeeds.isNotEmpty(),
+        )
+        check(available.canRestore() || (!forRestore && backup.backupExtensions.isNotEmpty())) {
+            context.stringResource(KMR.strings.backup_no_matching_data)
+        }
         val sources = backup.backupSources.associate { it.sourceId to it.name }
-        val missingSources = sources
+        val missingMangaSources = sources
             .filter { sourceManager.get(it.key) == null }
             .values.map {
                 val id = it.toLongOrNull()
@@ -37,8 +52,10 @@ class BackupFileValidator(
                     sourceManager.getOrStub(id).toString()
                 }
             }
-            .distinct()
-            .sorted()
+        val missingAnimeSources = backup.backupAnimeSources
+            .filter { AnimeBackupData.sourceManager?.get(it.sourceId) == null }
+            .map { it.name.ifBlank { it.sourceId.toString() } }
+        val missingSources = (missingMangaSources + missingAnimeSources).distinct().sorted()
 
         val trackers = backup.backupManga
             .flatMap { it.tracking }
@@ -50,11 +67,12 @@ class BackupFileValidator(
             .map { it.name }
             .sorted()
 
-        return Results(missingSources, missingTrackers)
+        return Results(missingSources, missingTrackers, available)
     }
 
     data class Results(
         val missingSources: List<String>,
         val missingTrackers: List<String>,
+        val available: RestoreOptions,
     )
 }

@@ -248,4 +248,25 @@
     <string name="pref_discord_show_download_button_summary">Displays a button to download the app</string>
     <string name="pref_discord_show_discord_button">Show Discord Button</string>
     <string name="pref_discord_show_discord_button_summary">Displays a button to join the Discord server</string>
+    <!-- Zoukan backup and restore -->
+    <string name="backup_create_manga">Create manga backup</string>
+    <string name="backup_create_anime">Create anime backup</string>
+    <string name="backup_restore_manga">Restore manga backup</string>
+    <string name="backup_restore_anime">Restore anime backup</string>
+    <string name="backup_create_unified_summary">Save manga and anime together in one Zoukan backup.</string>
+    <string name="backup_create_manga_summary">Save only manga in a Komikku-compatible file.</string>
+    <string name="backup_create_anime_summary">Save only anime in an Anikku-compatible file.</string>
+    <string name="backup_restore_unified_summary">Merge manga and anime while keeping your edits and progress.</string>
+    <string name="backup_restore_manga_summary">Merge only manga from Komikku, Mihon, Aniyomi or Zoukan. Your anime stays unchanged.</string>
+    <string name="backup_restore_anime_summary">Merge only anime from Anikku, Aniyomi or Zoukan. Your manga stays unchanged.</string>
+    <string name="backup_restore_merge_info">Restore adds missing entries and categories, keeps your edits and bookmarks, and advances progress only when the backup is further ahead.</string>
+    <string name="backup_no_matching_data">This file has no data for the selected restore mode.</string>
+    <string name="backup_anime">Anime</string>
+    <string name="backup_anime_and_manga">Manga and anime</string>
+    <string name="backup_episodes">Episodes</string>
+    <string name="backup_chapters_and_episodes">Chapters and episodes</string>
+    <string name="backup_all_seen">All watched entries</string>
+    <string name="backup_all_read_seen">All read and watched entries</string>
+    <string name="backup_custom_buttons">Custom player buttons</string>
+    <string name="backup_anime_extensions">Anime extension APKs for export only</string>
 </resources>

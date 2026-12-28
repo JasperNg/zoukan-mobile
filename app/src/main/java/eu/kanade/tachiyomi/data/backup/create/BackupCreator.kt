@@ -4,7 +4,10 @@ import android.content.Context
 import android.net.Uri
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.data.backup.AnimeBackupData
+import eu.kanade.tachiyomi.data.backup.BackupCodec
 import eu.kanade.tachiyomi.data.backup.BackupFileValidator
+import eu.kanade.tachiyomi.data.backup.create.creators.AnimeBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.CategoriesBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.ExtensionStoresBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.FeedBackupCreator
@@ -12,6 +15,7 @@ import eu.kanade.tachiyomi.data.backup.create.creators.MangaBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.PreferenceBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.SavedSearchBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.SourcesBackupCreator
+import eu.kanade.tachiyomi.data.backup.create.creators.animeExtensionPackages
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
@@ -21,6 +25,9 @@ import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSavedSearch
 import eu.kanade.tachiyomi.data.backup.models.BackupSource
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
+import eu.kanade.tachiyomi.data.backup.restore.RestoreScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
 import okio.buffer
@@ -36,6 +43,7 @@ import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import uy.kohesive.injekt.injectLazy
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.time.Instant
@@ -47,25 +55,20 @@ class BackupCreator(
     private val isAutoBackup: Boolean,
 
     private val parser: ProtoBuf = Injekt.get(),
-    private val getFavorites: GetFavorites = Injekt.get(),
     private val backupPreferences: BackupPreferences = Injekt.get(),
-    private val mangaRepository: MangaRepository = Injekt.get(),
-
-    private val categoriesBackupCreator: CategoriesBackupCreator = CategoriesBackupCreator(),
-    private val mangaBackupCreator: MangaBackupCreator = MangaBackupCreator(),
-    private val preferenceBackupCreator: PreferenceBackupCreator = PreferenceBackupCreator(),
-    private val extensionStoresBackupCreator: ExtensionStoresBackupCreator = ExtensionStoresBackupCreator(),
-    private val sourcesBackupCreator: SourcesBackupCreator = SourcesBackupCreator(),
-    // KMK -->
-    private val feedBackupCreator: FeedBackupCreator = FeedBackupCreator(),
-    // KMK <--
-    // SY -->
-    private val savedSearchBackupCreator: SavedSearchBackupCreator = SavedSearchBackupCreator(),
-    private val getMergedManga: GetMergedManga = Injekt.get(),
-    // SY <--
 ) {
+    private val getFavorites: GetFavorites by injectLazy()
+    private val mangaRepository: MangaRepository by injectLazy()
+    private val getMergedManga: GetMergedManga by injectLazy()
+    private val categoriesBackupCreator by lazy { CategoriesBackupCreator() }
+    private val mangaBackupCreator by lazy { MangaBackupCreator() }
+    private val preferenceBackupCreator by lazy { PreferenceBackupCreator() }
+    private val extensionStoresBackupCreator by lazy { ExtensionStoresBackupCreator() }
+    private val sourcesBackupCreator by lazy { SourcesBackupCreator() }
+    private val feedBackupCreator by lazy { FeedBackupCreator() }
+    private val savedSearchBackupCreator by lazy { SavedSearchBackupCreator() }
 
-    suspend fun backup(uri: Uri, options: BackupOptions): String {
+    suspend fun backup(uri: Uri, options: BackupOptions, scope: BackupScope = BackupScope.UNIFIED): String {
         var file: UniFile? = null
         try {
             file = if (isAutoBackup) {
@@ -89,31 +92,9 @@ class BackupCreator(
                 throw IllegalStateException(context.stringResource(MR.strings.create_backup_file_error))
             }
 
-            val nonFavoriteManga = if (options.readEntries) mangaRepository.getReadMangaNotInLibrary() else emptyList()
-            // SY -->
-            val mergedManga = getMergedManga.await()
-            // SY <--
-            val backupManga =
-                backupMangas(getFavorites.await() + nonFavoriteManga /* SY --> */ + mergedManga /* SY <-- */, options)
-
-            val backup = Backup(
-                backupManga = backupManga,
-                backupCategories = backupCategories(options),
-                backupSources = backupSources(backupManga),
-                backupPreferences = backupAppPreferences(options),
-                backupExtensionStores = backupExtensionStores(options),
-                backupSourcePreferences = backupSourcePreferences(options),
-
-                // SY -->
-                backupSavedSearches = backupSavedSearches(options),
-                // SY <--
-
-                // KMK -->
-                backupFeeds = backupFeeds(options),
-                // KMK <--
-            )
-
-            val byteArray = parser.encodeToByteArray(Backup.serializer(), backup)
+            val byteArray = withContext(Dispatchers.IO) {
+                BackupCodec(parser).encode(collectBackup(scope, options), scope)
+            }
             if (byteArray.isEmpty()) {
                 throw IllegalStateException(context.stringResource(MR.strings.empty_backup_error))
             }
@@ -129,7 +110,7 @@ class BackupCreator(
             val fileUri = file.uri
 
             // Make sure it's a valid backup file
-            BackupFileValidator(context).validate(fileUri)
+            BackupFileValidator(context).validate(fileUri, RestoreScope.valueOf(scope.name), forRestore = false)
 
             if (isAutoBackup) {
                 backupPreferences.lastAutoBackupTimestamp.set(Instant.now().toEpochMilli())
@@ -141,6 +122,48 @@ class BackupCreator(
             file?.delete()
             throw e
         }
+    }
+
+    private suspend fun collectBackup(scope: BackupScope, options: BackupOptions): Backup {
+        var backup = Backup()
+        if (scope != BackupScope.ANIME_ONLY) {
+            val entries = if (options.libraryEntries) {
+                val read = if (options.readEntries) mangaRepository.getReadMangaNotInLibrary() else emptyList()
+                backupMangas((getFavorites.await() + read + getMergedManga.await()).distinctBy { it.id }, options)
+            } else {
+                emptyList()
+            }
+            val searches = backupSavedSearches(options)
+            val feeds = backupFeeds(options)
+            backup = Backup(
+                backupManga = entries,
+                backupCategories = backupCategories(options),
+                backupSources = sourcesBackupCreator(entries, searches.map { it.source } + feeds.map { it.source }),
+                backupExtensionStores = backupExtensionStores(options),
+                backupSavedSearches = searches,
+                backupFeeds = feeds,
+            )
+        }
+        if (scope != BackupScope.MANGA_ONLY) {
+            backup = AnimeBackupData(context).use {
+                AnimeBackupCreator(it.database, it.edits).appendTo(backup, options)
+            }
+            if (options.animeExtensions) {
+                backup = backup.copy(backupExtensions = context.animeExtensionPackages())
+            }
+        }
+        if (scope == BackupScope.UNIFIED) {
+            val sourcePreferences = if (options.sourceSettings) {
+                backupSourcePreferences(options) + preferenceBackupCreator.createAnimeSource(options.privateSettings)
+            } else {
+                emptyList()
+            }
+            backup = backup.copy(
+                backupPreferences = backupAppPreferences(options),
+                backupSourcePreferences = sourcePreferences.distinctBy { it.sourceKey },
+            )
+        }
+        return backup
     }
 
     suspend fun backupCategories(options: BackupOptions): List<BackupCategory> {
@@ -200,9 +223,14 @@ class BackupCreator(
         private const val MAX_AUTO_BACKUPS: Int = 4
         private val FILENAME_REGEX = """${BuildConfig.APPLICATION_ID}_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}.tachibk""".toRegex()
 
-        fun getFilename(): String {
+        fun getFilename(scope: BackupScope = BackupScope.UNIFIED): String {
             val date = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.ENGLISH).format(Date())
-            return "${BuildConfig.APPLICATION_ID}_$date.tachibk"
+            val suffix = when (scope) {
+                BackupScope.UNIFIED -> ""
+                BackupScope.MANGA_ONLY -> "_manga"
+                BackupScope.ANIME_ONLY -> "_anime"
+            }
+            return "${BuildConfig.APPLICATION_ID}${suffix}_$date.tachibk"
         }
     }
 }

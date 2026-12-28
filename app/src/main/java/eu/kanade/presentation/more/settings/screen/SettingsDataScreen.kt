@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.settings.screen
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -7,12 +8,8 @@ import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
@@ -21,9 +18,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MultiChoiceSegmentedButtonRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,7 +56,9 @@ import eu.kanade.presentation.more.settings.widget.PrefsHorizontalPadding
 import eu.kanade.presentation.more.settings.widget.TrailingWidgetBuffer
 import eu.kanade.presentation.util.relativeTimeSpanString
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateJob
+import eu.kanade.tachiyomi.data.backup.create.BackupScope
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
+import eu.kanade.tachiyomi.data.backup.restore.RestoreScope
 import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.cache.PagePreviewCache
 import eu.kanade.tachiyomi.data.export.LibraryExporter
@@ -102,7 +98,7 @@ object SettingsDataScreen : SearchableSettings {
     @Suppress("unused")
     private fun readResolve(): Any = SettingsDataScreen
 
-    val restorePreferenceKeyString = MR.strings.label_backup
+    val restorePreferenceKeyString = MR.strings.pref_restore_backup
     const val HELP_URL = "https://komikku-app.github.io/docs/faq/storage"
 
     @ReadOnlyComposable
@@ -239,68 +235,68 @@ object SettingsDataScreen : SearchableSettings {
 
         val lastAutoBackup by backupPreferences.lastAutoBackupTimestamp.collectAsState()
 
-        val chooseBackup = rememberLauncherForActivityResult(
-            object : ActivityResultContracts.GetContent() {
-                override fun createIntent(context: Context, input: String): Intent {
-                    val intent = super.createIntent(context, input)
-                    return Intent.createChooser(intent, context.stringResource(MR.strings.file_select_backup))
+        var restoreScope by rememberSaveable { mutableStateOf(RestoreScope.UNIFIED) }
+        val chooseBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                try {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (e: SecurityException) {
+                    // Some providers only grant access for the lifetime of this activity.
+                    logcat(LogPriority.WARN, e)
                 }
-            },
-        ) {
-            if (it == null) {
-                context.toast(MR.strings.file_null_uri_error)
-                return@rememberLauncherForActivityResult
+                navigator.push(RestoreBackupScreen(uri.toString(), restoreScope))
             }
+        }
 
-            navigator.push(RestoreBackupScreen(it.toString()))
+        fun selectBackup(scope: RestoreScope) {
+            if (BackupRestoreJob.isRunning(context)) {
+                context.toast(MR.strings.restore_in_progress)
+                return
+            }
+            if (DeviceUtil.isMiui && DeviceUtil.isMiuiOptimizationDisabled()) {
+                context.toast(MR.strings.restore_miui_warning)
+            }
+            restoreScope = scope
+            try {
+                chooseBackup.launch(arrayOf("*/*"))
+            } catch (_: ActivityNotFoundException) {
+                context.toast(MR.strings.file_picker_error)
+            }
         }
 
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.label_backup),
             preferenceItems = persistentListOf(
-                // Manual actions
-                Preference.PreferenceItem.CustomPreference(
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(MR.strings.pref_create_backup),
+                    subtitle = stringResource(KMR.strings.backup_create_unified_summary),
+                    onClick = { navigator.push(CreateBackupScreen(BackupScope.UNIFIED)) },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.backup_create_manga),
+                    subtitle = stringResource(KMR.strings.backup_create_manga_summary),
+                    onClick = { navigator.push(CreateBackupScreen(BackupScope.MANGA_ONLY)) },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.backup_create_anime),
+                    subtitle = stringResource(KMR.strings.backup_create_anime_summary),
+                    onClick = { navigator.push(CreateBackupScreen(BackupScope.ANIME_ONLY)) },
+                ),
+                Preference.PreferenceItem.TextPreference(
                     title = stringResource(restorePreferenceKeyString),
-                ) {
-                    BasePreferenceWidget(
-                        subcomponent = {
-                            MultiChoiceSegmentedButtonRow(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(intrinsicSize = IntrinsicSize.Min)
-                                    .padding(horizontal = PrefsHorizontalPadding),
-                            ) {
-                                SegmentedButton(
-                                    modifier = Modifier.fillMaxHeight(),
-                                    checked = false,
-                                    onCheckedChange = { navigator.push(CreateBackupScreen()) },
-                                    shape = SegmentedButtonDefaults.itemShape(0, 2),
-                                ) {
-                                    Text(stringResource(MR.strings.pref_create_backup))
-                                }
-                                SegmentedButton(
-                                    modifier = Modifier.fillMaxHeight(),
-                                    checked = false,
-                                    onCheckedChange = {
-                                        if (!BackupRestoreJob.isRunning(context)) {
-                                            if (DeviceUtil.isMiui && DeviceUtil.isMiuiOptimizationDisabled()) {
-                                                context.toast(MR.strings.restore_miui_warning)
-                                            }
-
-                                            // no need to catch because it's wrapped with a chooser
-                                            chooseBackup.launch("*/*")
-                                        } else {
-                                            context.toast(MR.strings.restore_in_progress)
-                                        }
-                                    },
-                                    shape = SegmentedButtonDefaults.itemShape(1, 2),
-                                ) {
-                                    Text(stringResource(MR.strings.pref_restore_backup))
-                                }
-                            }
-                        },
-                    )
-                },
+                    subtitle = stringResource(KMR.strings.backup_restore_unified_summary),
+                    onClick = { selectBackup(RestoreScope.UNIFIED) },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.backup_restore_manga),
+                    subtitle = stringResource(KMR.strings.backup_restore_manga_summary),
+                    onClick = { selectBackup(RestoreScope.MANGA_ONLY) },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.backup_restore_anime),
+                    subtitle = stringResource(KMR.strings.backup_restore_anime_summary),
+                    onClick = { selectBackup(RestoreScope.ANIME_ONLY) },
+                ),
 
                 // Automatic backups
                 Preference.PreferenceItem.ListPreference(

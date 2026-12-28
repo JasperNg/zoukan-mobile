@@ -21,6 +21,8 @@ data class BackupOptions(
     val customInfo: Boolean = true,
     val savedSearchesFeeds: Boolean = true,
     // SY <--
+    val customButtons: Boolean = true,
+    val animeExtensions: Boolean = false,
 ) {
 
     fun asBooleanArray() = booleanArrayOf(
@@ -38,10 +40,25 @@ data class BackupOptions(
         customInfo,
         savedSearchesFeeds,
         // SY <--
+        customButtons,
+        animeExtensions,
     )
 
     fun canCreate() =
-        libraryEntries || categories || appSettings || extensionStores || sourceSettings || savedSearchesFeeds
+        libraryEntries || categories || appSettings || extensionStores || sourceSettings || savedSearchesFeeds ||
+            customButtons || animeExtensions
+
+    fun forScope(scope: BackupScope) = when (scope) {
+        BackupScope.UNIFIED -> this
+        BackupScope.MANGA_ONLY -> copy(
+            appSettings = false,
+            sourceSettings = false,
+            privateSettings = false,
+            customButtons = false,
+            animeExtensions = false,
+        )
+        BackupScope.ANIME_ONLY -> copy(appSettings = false, sourceSettings = false, privateSettings = false)
+    }
 
     companion object {
         val libraryOptions = persistentListOf(
@@ -120,6 +137,45 @@ data class BackupOptions(
             ),
         )
 
+        // The existing lists also drive sync settings. Scope-specific changes belong only on the backup screen.
+        fun libraryOptions(scope: BackupScope): List<Entry> {
+            if (scope == BackupScope.MANGA_ONLY) return libraryOptions
+            val both = scope == BackupScope.UNIFIED
+            return libraryOptions.map {
+                when (it.getter) {
+                    BackupOptions::libraryEntries ->
+                        it.copy(label = if (both) KMR.strings.backup_anime_and_manga else KMR.strings.backup_anime)
+                    BackupOptions::chapters -> it.copy(
+                        label = if (both) KMR.strings.backup_chapters_and_episodes else KMR.strings.backup_episodes,
+                    )
+                    BackupOptions::readEntries ->
+                        it.copy(label = if (both) KMR.strings.backup_all_read_seen else KMR.strings.backup_all_seen)
+                    else -> it
+                }
+            }
+        }
+
+        fun settingsOptions(scope: BackupScope): List<Entry> {
+            val shared = if (scope == BackupScope.UNIFIED) {
+                settingsOptions
+            } else {
+                settingsOptions.filter { it.getter == BackupOptions::extensionStores }
+            }
+            if (scope == BackupScope.MANGA_ONLY) return shared
+            return shared + listOf(
+                Entry(
+                    label = KMR.strings.backup_custom_buttons,
+                    getter = BackupOptions::customButtons,
+                    setter = { options, enabled -> options.copy(customButtons = enabled) },
+                ),
+                Entry(
+                    label = KMR.strings.backup_anime_extensions,
+                    getter = BackupOptions::animeExtensions,
+                    setter = { options, enabled -> options.copy(animeExtensions = enabled) },
+                ),
+            )
+        }
+
         fun fromBooleanArray(array: BooleanArray) = BackupOptions(
             libraryEntries = array[0],
             categories = array[1],
@@ -135,6 +191,8 @@ data class BackupOptions(
             customInfo = array[10],
             savedSearchesFeeds = array[11],
             // SY <--
+            customButtons = array.getOrElse(12) { true },
+            animeExtensions = array.getOrElse(13) { false },
         )
     }
 

@@ -25,18 +25,19 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateJob
 import eu.kanade.tachiyomi.data.backup.create.BackupCreator
 import eu.kanade.tachiyomi.data.backup.create.BackupOptions
+import eu.kanade.tachiyomi.data.backup.create.BackupScope
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.toast
-import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.update
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.components.LazyColumnWithAction
 import tachiyomi.presentation.core.components.SectionCard
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 
-class CreateBackupScreen : Screen() {
+class CreateBackupScreen(private val scope: BackupScope = BackupScope.UNIFIED) : Screen() {
 
     @Composable
     override fun Content() {
@@ -45,8 +46,10 @@ class CreateBackupScreen : Screen() {
         // KMK -->
         // The screen model goes with the activity, which Android can destroy while the file picker is open, and the
         // backup would then be made with the default options
-        var savedOptions by rememberSaveable { mutableStateOf(BackupOptions().asBooleanArray()) }
-        val model = rememberScreenModel { CreateBackupScreenModel(BackupOptions.fromBooleanArray(savedOptions)) }
+        var savedOptions by rememberSaveable(scope) { mutableStateOf(BackupOptions().forScope(scope).asBooleanArray()) }
+        val model = rememberScreenModel {
+            CreateBackupScreenModel(BackupOptions.fromBooleanArray(savedOptions).forScope(scope), scope)
+        }
         // KMK <--
         val state by model.state.collectAsState()
         // KMK -->
@@ -57,11 +60,14 @@ class CreateBackupScreen : Screen() {
             contract = ActivityResultContracts.CreateDocument("application/*"),
         ) {
             if (it != null) {
-                context.contentResolver.takePersistableUriPermission(
-                    it,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                )
+                try {
+                    context.contentResolver.takePersistableUriPermission(
+                        it,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                    )
+                } catch (_: SecurityException) {
+                    context.toast(MR.strings.file_picker_uri_permission_unsupported)
+                }
                 model.createBackup(context, it)
                 navigator.pop()
             }
@@ -70,7 +76,13 @@ class CreateBackupScreen : Screen() {
         Scaffold(
             topBar = {
                 AppBar(
-                    title = stringResource(MR.strings.pref_create_backup),
+                    title = stringResource(
+                        when (scope) {
+                            BackupScope.UNIFIED -> MR.strings.pref_create_backup
+                            BackupScope.MANGA_ONLY -> KMR.strings.backup_create_manga
+                            BackupScope.ANIME_ONLY -> KMR.strings.backup_create_anime
+                        },
+                    ),
                     navigateUp = navigator::pop,
                     scrollBehavior = it,
                 )
@@ -83,7 +95,7 @@ class CreateBackupScreen : Screen() {
                 onClickAction = {
                     if (!BackupCreateJob.isManualJobRunning(context)) {
                         try {
-                            chooseBackupDir.launch(BackupCreator.getFilename())
+                            chooseBackupDir.launch(BackupCreator.getFilename(scope))
                         } catch (e: ActivityNotFoundException) {
                             context.toast(MR.strings.file_picker_error)
                         }
@@ -100,13 +112,13 @@ class CreateBackupScreen : Screen() {
 
                 item {
                     SectionCard(MR.strings.label_library) {
-                        Options(BackupOptions.libraryOptions, state, model)
+                        Options(BackupOptions.libraryOptions(scope), state, model)
                     }
                 }
 
                 item {
                     SectionCard(MR.strings.label_settings) {
-                        Options(BackupOptions.settingsOptions, state, model)
+                        Options(BackupOptions.settingsOptions(scope), state, model)
                     }
                 }
             }
@@ -115,7 +127,7 @@ class CreateBackupScreen : Screen() {
 
     @Composable
     private fun Options(
-        options: ImmutableList<BackupOptions.Entry>,
+        options: List<BackupOptions.Entry>,
         state: CreateBackupScreenModel.State,
         model: CreateBackupScreenModel,
     ) {
@@ -135,6 +147,7 @@ class CreateBackupScreen : Screen() {
 private class CreateBackupScreenModel(
     // KMK -->
     options: BackupOptions,
+    private val scope: BackupScope,
     // KMK <--
 ) : StateScreenModel<CreateBackupScreenModel.State>(State(/* KMK --> */ options /* KMK <-- */)) {
 
@@ -147,7 +160,7 @@ private class CreateBackupScreenModel(
     }
 
     fun createBackup(context: Context, uri: Uri) {
-        BackupCreateJob.startNow(context, uri, state.value.options)
+        BackupCreateJob.startNow(context, uri, state.value.options, scope)
     }
 
     @Immutable
