@@ -146,6 +146,8 @@ internal class SpoofedLoginTrackersAndSyncE2ETest : LocalMediaE2ETest() {
         val tracking = context.pluralStringResource(MR.plurals.num_trackers, links.size, links.size)
         node(hasText(tracking)).performClick()
         // Opening the sheet performs RefreshTracks against the authenticated service APIs.
+        // Let Compose mount the sheet and launch its screen model before polling the database.
+        node(hasText(links.first().title)).performScrollTo().assertIsDisplayed()
         await("all manga trackers to refresh") {
             server.assertHealthy()
             val rows = repository.getTracksByMangaId(id)

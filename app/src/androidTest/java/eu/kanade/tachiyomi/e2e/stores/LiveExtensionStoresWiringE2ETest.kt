@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.e2e.stores
 
+import android.util.Log
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -227,6 +228,11 @@ class LiveExtensionStoresWiringE2ETest {
                 entry.sources.map { it.id }.toSet() == expected.sources.orEmpty().map { it.id }.toSet()
         }
         assertTrue("Only $matching anime packages matched live JSON source IDs and APKs", matching > 50)
+        Log.i(
+            TAG,
+            "${store.name} signingKey=${store.signingKey} published=${byPackage.size} " +
+                "available=${available.size} matched=$matching sources=${available.sumOf { it.sources.size }}",
+        )
         available.forEach { extension ->
             assertEquals(store, extension.store)
             assertPackageAndApk(extension.pkgName, extension.apkUrl)
@@ -275,6 +281,11 @@ class LiveExtensionStoresWiringE2ETest {
         val matching = extensions.count { published[it.pkgName] == it.apkUrl }
         val required = minimum ?: published.size.coerceAtLeast(1)
         assertTrue("$matching package and APK pairs matched $url, expected at least $required", matching >= required)
+        Log.i(
+            TAG,
+            "${row.name} signingKey=${row.signing_key} published=${published.size} " +
+                "available=${extensions.size} matched=$matching sources=${extensions.sumOf { it.sources.size }}",
+        )
         extensions.forEach {
             assertEquals(url, it.store.indexUrl)
             assertEquals(row.signing_key, it.signatureHash)
@@ -328,6 +339,7 @@ class LiveExtensionStoresWiringE2ETest {
     }
 
     private companion object {
+        const val TAG = "ZoukanStoresE2E"
         const val KEIYOUSHI = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"
         const val MOJURU = "https://raw.githubusercontent.com/mojuru/cursed-manga-repo/repo/index.pb"
         const val YUZONO = "https://raw.githubusercontent.com/yuzono/anime-repo/repo/index.min.json"

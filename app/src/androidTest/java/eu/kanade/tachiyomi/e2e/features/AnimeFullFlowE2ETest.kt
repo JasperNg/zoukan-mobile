@@ -11,8 +11,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.core.view.descendants
-import androidx.lifecycle.Lifecycle
-import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.kanade.tachiyomi.anime.preferences.AnimeLibraryPreferences
@@ -275,32 +273,28 @@ internal class AnimeFullFlowE2ETest : LocalMediaE2ETest() {
     }
 
     private fun play(intent: Intent, expectedTitle: String, onPlaying: (AniyomiMPVView) -> Unit = {}) {
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        ActivityScenario.launch<PlayerActivity>(intent).use { scenario ->
-            lateinit var view: AniyomiMPVView
+        lateinit var view: AniyomiMPVView
+        withMediaActivity<PlayerActivity>(intent) { activity ->
             await("MPV video output for $expectedTitle", 45_000) {
-                var playing = false
-                scenario.onActivity { activity ->
+                compose.runOnUiThread {
+                    check(!activity.isFinishing) { "Player closed before playing $expectedTitle" }
                     val content = activity.findViewById<ViewGroup>(android.R.id.content)
                     val surface = content.descendants.filterIsInstance<AniyomiMPVView>().singleOrNull()
-                        ?: return@onActivity
-                    val engine = surface.mpv ?: return@onActivity
+                        ?: return@runOnUiThread false
+                    val engine = surface.mpv ?: return@runOnUiThread false
                     view = surface
-                    playing = activity.active && engine.isInitialized && surface.holder.surface.isValid &&
+                    activity.active && engine.isInitialized && surface.holder.surface.isValid &&
                         engine.getPropertyString("media-title")?.contains(expectedTitle) == true &&
                         engine.getPropertyInt("video-params/w") == 160 && engine.getPropertyInt("video-params/h") == 90 &&
                         (engine.getPropertyDouble("time-pos") ?: 0.0) > 0.5
                 }
-                playing
             }
             val cast = hasText("Cast", substring = true, ignoreCase = true) or
                 hasContentDescription("Cast", substring = true, ignoreCase = true)
             compose.onAllNodes(cast, useUnmergedTree = true).assertCountEquals(0)
             onPlaying(view)
-            scenario.onActivity { it.finish() }
-            await("PlayerActivity destruction") { scenario.state == Lifecycle.State.DESTROYED }
-            assertTrue(view.isExiting)
-            assertNull(view.mpv)
         }
+        assertTrue(view.isExiting)
+        assertNull(view.mpv)
     }
 }

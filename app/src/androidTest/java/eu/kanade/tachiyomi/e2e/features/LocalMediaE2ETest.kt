@@ -1,11 +1,14 @@
 package eu.kanade.tachiyomi.e2e.features
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import androidx.activity.ComponentActivity
 import androidx.core.content.FileProvider
 import androidx.core.net.toFile
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.kanade.tachiyomi.anime.data.storage.AnimeStorageManager
 import eu.kanade.tachiyomi.animesource.model.FetchType
@@ -35,6 +38,24 @@ internal abstract class LocalMediaE2ETest : FeatureE2ETest() {
     protected data class Book(val manga: Manga, val chapters: List<Chapter>)
 
     protected data class Series(val parent: Anime, val season: Anime, val episodes: List<Episode>, val clip: Uri)
+
+    // ActivityScenario.launch adds CLEAR_TASK, destroying the main screen needed for the history checks.
+    protected inline fun <reified T : ComponentActivity> withMediaActivity(intent: Intent, block: (T) -> Unit) {
+        val main = compose.activity
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val activity = instrumentation.startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as T
+        try {
+            block(activity)
+        } finally {
+            compose.runOnUiThread { activity.finish() }
+            await("${T::class.simpleName} destruction and return to MainActivity") {
+                compose.runOnUiThread {
+                    activity.lifecycle.currentState == Lifecycle.State.DESTROYED &&
+                        main.lifecycle.currentState == Lifecycle.State.RESUMED
+                }
+            }
+        }
+    }
 
     protected suspend fun seedBook(title: String = "Book $unique", favorite: Boolean = true): Book {
         val directory = checkNotNull(Injekt.get<StorageManager>().getLocalSourceDirectory()?.createDirectory(title))

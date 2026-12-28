@@ -1,6 +1,5 @@
 package eu.kanade.tachiyomi.e2e.features
 
-import android.content.Intent
 import android.graphics.Rect
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
@@ -8,8 +7,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.core.view.descendants
-import androidx.lifecycle.Lifecycle
-import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import eu.kanade.domain.manga.interactor.UpdateManga
@@ -181,28 +178,23 @@ internal class MangaFullFlowE2ETest : LocalMediaE2ETest() {
         }
 
         val intent = ReaderActivity.newIntent(context, manga.id, id)
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        ActivityScenario.launch<ReaderActivity>(intent).use { scenario ->
+        withMediaActivity<ReaderActivity>(intent) { reader ->
             for (page in 1..3) {
                 if (page > 1) {
-                    scenario.onActivity { (it.viewModel.state.value.viewer as PagerViewer).moveToNext() }
+                    compose.runOnUiThread { (reader.viewModel.state.value.viewer as PagerViewer).moveToNext() }
                 }
                 await("decoded CBZ page $page") {
-                    var rendered = false
-                    scenario.onActivity { reader ->
+                    compose.runOnUiThread {
                         val state = reader.viewModel.state.value
                         val current = state.viewerChapters?.currChapter
-                        rendered = current?.chapter?.id == id && current.pages?.size == 3 && state.currentPage == page &&
+                        current?.chapter?.id == id && current.pages?.size == 3 && state.currentPage == page &&
                             reader.binding.viewerContainer.descendants.filterIsInstance<SubsamplingScaleImageView>().any {
                                 it.isReady && it.sWidth == 300 + 20 * page && it.getGlobalVisibleRect(Rect())
                             }
                     }
-                    rendered
                 }
                 await("saved page $page") { getChapter.await(id)?.lastPageRead == page - 1L }
             }
-            scenario.onActivity { it.finish() }
-            await("reader teardown") { scenario.state == Lifecycle.State.DESTROYED }
         }
         await("reader history") { history.await(manga.id).any { it.chapterId == id && it.readAt != null } }
         runBlocking {
