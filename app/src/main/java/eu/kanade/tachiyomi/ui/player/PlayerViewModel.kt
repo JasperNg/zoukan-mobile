@@ -27,6 +27,7 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import animiru.feature.mpvfiles.MpvConfig
 import com.yubyf.truetypeparser.TTFFile
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.ui.UiPreferences
@@ -42,6 +43,7 @@ import eu.kanade.tachiyomi.ui.player.domain.TrackSelect
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.PlayerLibrary
 import eu.kanade.tachiyomi.ui.player.loader.VideoLoader
+import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
@@ -82,7 +84,6 @@ import tachiyomi.anime.domain.episode.model.Episode
 import tachiyomi.anime.domain.episode.model.EpisodeUpdate
 import tachiyomi.anime.domain.manga.model.AnimeUpdate
 import tachiyomi.anime.domain.manga.repository.MangaRepository
-import tachiyomi.anime.domain.storage.service.StorageManager
 import tachiyomi.anime.domain.track.interactor.GetTracks
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
@@ -646,33 +647,16 @@ class PlayerViewModel(
     private fun fetchFonts(includeSystemFonts: Boolean): List<String> {
         val fontFiles = mutableListOf(subtitlePreferences.subtitleFont().defaultValue())
 
-        val fonts = try {
-            Injekt.getInstanceOrNull<StorageManager>(StorageManager::class.java)?.getFontsDirectory()?.listFiles()
-        } catch (_: SecurityException) {
-            // Storage access may have been revoked since the user's last session.
-            null
-        }
-        fonts?.forEach { file ->
-            if (file.name?.lowercase()?.matches(FONT_EXTENSION_REGEX) == true) {
-                try {
-                    file.openInputStream().use { TTFFile.open(it) }.families.values.firstOrNull()?.let(fontFiles::add)
-                } catch (_: Exception) {
-                    // Ignore unreadable or unsupported fonts.
-                }
+        val fontDirectories = buildList {
+            val useUserFiles = Injekt.get<AdvancedPlayerPreferences>().mpvUserFiles().get()
+            add(MpvConfig.directory(context.filesDir, useUserFiles).resolve("fonts"))
+            if (includeSystemFonts) {
+                add(File("/system/fonts/"))
+                add(File("/product/fonts/"))
             }
         }
 
-        if (!includeSystemFonts) {
-            return fontFiles.distinct()
-        }
-
-        val fontDirectories = listOf(
-            "/system/fonts/",
-            "/product/fonts/",
-        )
-
-        for (directory in fontDirectories) {
-            val dir = File(directory)
+        for (dir in fontDirectories) {
             if (dir.exists() && dir.isDirectory) {
                 val files = dir.listFiles()
                 files?.filter { file ->

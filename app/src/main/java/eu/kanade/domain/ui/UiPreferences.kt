@@ -85,6 +85,10 @@ class UiPreferences(
 
     val showNavHistory: Preference<Boolean> = preferenceStore.getBoolean("pref_show_history_button", true)
 
+    val animeUpdates = preferenceStore.getBoolean(Preference.appStateKey("updates_anime"), false)
+    val animeHistory = preferenceStore.getBoolean(Preference.appStateKey("history_anime"), false)
+    val animeBrowse = preferenceStore.getBoolean(Preference.appStateKey("browse_anime"), false)
+
     // SY <--
 
     companion object {

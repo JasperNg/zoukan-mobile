@@ -43,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.animation.doOnEnd
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen
@@ -74,6 +76,7 @@ import eu.kanade.presentation.more.settings.screen.data.RestoreBackupScreen
 import eu.kanade.presentation.util.AssistContentScreen
 import eu.kanade.presentation.util.DefaultNavigatorScreenTransition
 import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.anime.ui.browse.AnimeExtensionStoresScreen
 import eu.kanade.tachiyomi.data.BackupRestoreStatus
 import eu.kanade.tachiyomi.data.LibraryUpdateStatus
 import eu.kanade.tachiyomi.data.SyncStatus
@@ -326,6 +329,7 @@ class MainActivity : BaseActivity() {
 
                 val scaffoldInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)
                 Scaffold(
+                    modifier = Modifier.semantics { testTagsAsResourceId = true },
                     topBar = {
                         AppStateBanners(
                             downloadedOnlyMode = downloadOnly,
@@ -696,27 +700,31 @@ class MainActivity : BaseActivity() {
         }
 
         val tabToOpen = when (intent.action) {
-            Constants.SHORTCUT_LIBRARY -> HomeScreen.Tab.Library()
+            Constants.SHORTCUT_LIBRARY -> HomeScreen.Tab.MangaLib()
             Constants.SHORTCUT_MANGA -> {
                 val idToOpen = intent.extras?.getLong(Constants.MANGA_EXTRA) ?: return false
-                navigator.popUntilRoot()
-                HomeScreen.Tab.Library(idToOpen)
+                HomeScreen.Tab.MangaLib(idToOpen)
             }
-            Constants.SHORTCUT_UPDATES -> HomeScreen.Tab.Updates
-            Constants.SHORTCUT_HISTORY -> HomeScreen.Tab.History
+            Constants.SHORTCUT_ANIMELIB -> HomeScreen.Tab.AnimeLib()
+            Constants.SHORTCUT_ANIME -> {
+                if (!intent.hasExtra(Constants.ANIME_EXTRA)) return false
+                HomeScreen.Tab.AnimeLib(intent.getLongExtra(Constants.ANIME_EXTRA, -1))
+            }
+            Constants.SHORTCUT_UPDATES -> HomeScreen.Tab.Updates()
+            Constants.SHORTCUT_ANIME_UPDATES -> HomeScreen.Tab.Updates(anime = true)
+            Constants.SHORTCUT_HISTORY -> HomeScreen.Tab.History()
+            Constants.SHORTCUT_ANIME_HISTORY -> HomeScreen.Tab.History(anime = true)
             Constants.SHORTCUT_SOURCES -> HomeScreen.Tab.Browse(false)
             Constants.SHORTCUT_EXTENSIONS -> HomeScreen.Tab.Browse(true)
-            Constants.SHORTCUT_DOWNLOADS -> {
-                navigator.popUntilRoot()
-                HomeScreen.Tab.More(toDownloads = true)
-            }
+            Constants.SHORTCUT_ANIME_SOURCES -> HomeScreen.Tab.Browse(anime = true)
+            Constants.SHORTCUT_ANIMEEXTENSIONS -> HomeScreen.Tab.Browse(toExtensions = true, anime = true)
+            Constants.SHORTCUT_DOWNLOADS -> HomeScreen.Tab.More(toDownloads = true)
+            Constants.SHORTCUT_ANIME_DOWNLOADS -> HomeScreen.Tab.More(toDownloads = true, anime = true)
             // KMK -->
             Constants.SHORTCUT_LIBRARY_UPDATE_ERRORS -> {
-                navigator.popUntilRoot()
                 HomeScreen.Tab.More(toDownloads = false, toLibraryUpdateErrors = true)
             }
             Constants.SHORTCUT_MANGADEX_SETTINGS -> {
-                navigator.popUntilRoot()
                 HomeScreen.Tab.More(toDownloads = false, toMangadexSettings = true)
             }
             // KMK <--
@@ -747,6 +755,13 @@ class MainActivity : BaseActivity() {
                     navigator.popUntilRoot()
                     navigator.push(RestoreBackupScreen(intent.data.toString()))
                 }
+                // Aniyomi links open the anime store confirmation, never the manga store list.
+                else if (intent.scheme == "aniyomi" && intent.data?.host in setOf("add-repo", "extension-store")) {
+                    intent.data?.getQueryParameter("url")?.let { repoUrl ->
+                        navigator.popUntilRoot()
+                        navigator.push(AnimeExtensionStoresScreen(repoUrl))
+                    }
+                }
                 // Deep link to add extension store
                 else if (intent.isAddExtensionStoreIntent()) {
                     intent.data?.getQueryParameter("url")?.let { repoUrl ->
@@ -760,6 +775,7 @@ class MainActivity : BaseActivity() {
         }
 
         if (tabToOpen != null) {
+            navigator.popUntilRoot()
             lifecycleScope.launch { HomeScreen.openTab(tabToOpen) }
         }
 

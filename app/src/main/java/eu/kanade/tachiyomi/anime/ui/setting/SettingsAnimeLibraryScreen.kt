@@ -53,7 +53,7 @@ object SettingsAnimeLibraryScreen : SearchableSettings {
 
     @Composable
     @ReadOnlyComposable
-    override fun getTitleRes() = MR.strings.pref_category_library
+    override fun getTitleRes() = AYMR.strings.pref_anime_library
 
     @Composable
     override fun getPreferences(): List<Preference> {

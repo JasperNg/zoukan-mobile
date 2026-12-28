@@ -26,6 +26,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +41,11 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.isTabletUi
+import eu.kanade.tachiyomi.anime.preferences.AnimeLibraryPreferences
+import eu.kanade.tachiyomi.anime.preferences.AnimeSourcePreferences
+import eu.kanade.tachiyomi.anime.ui.detail.AnimeScreen
+import eu.kanade.tachiyomi.anime.ui.download.AnimeDownloadQueueScreen
+import eu.kanade.tachiyomi.anime.ui.library.AnimeLibraryTab
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
 import eu.kanade.tachiyomi.ui.history.HistoryTab
@@ -58,12 +64,14 @@ import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.material.NavigationBar
 import tachiyomi.presentation.core.components.material.NavigationRail
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import eu.kanade.presentation.util.Tab as NavigationTab
 
 object HomeScreen : Screen() {
     @Suppress("unused")
@@ -79,12 +87,15 @@ object HomeScreen : Screen() {
     @Suppress("ConstPropertyName")
     private const val TabNavigatorKey = "HomeTabs"
 
-    private val TABS = listOf(
-        LibraryTab,
-        UpdatesTab,
-        HistoryTab,
-        BrowseTab,
-        MoreTab,
+    internal data class Destination(val tab: NavigationTab, val tag: String)
+
+    internal val destinations = listOf(
+        Destination(LibraryTab, "nav_library"),
+        Destination(AnimeLibraryTab, "nav_anime"),
+        Destination(UpdatesTab, "nav_updates"),
+        Destination(HistoryTab, "nav_history"),
+        Destination(BrowseTab, "nav_browse"),
+        Destination(MoreTab, "nav_more"),
     )
 
     @Composable
@@ -108,19 +119,17 @@ object HomeScreen : Screen() {
                     startBar = {
                         if (isTabletUi()) {
                             NavigationRail {
-                                TABS
-                                    // SY -->
-                                    .fastFilter { it.isEnabled() }
-                                    // SY <--
-                                    .fastForEach {
-                                        NavigationRailItem(it/* SY --> */, alwaysShowLabel/* SY <-- */)
-                                    }
+                                destinations.fastFilter { it.tab.isEnabled() }.fastForEach {
+                                    NavigationRailItem(it, alwaysShowLabel)
+                                }
                             }
                         }
                     },
                     bottomBar = {
                         if (!isTabletUi()) {
-                            val bottomNavVisible by produceState(initialValue = true) {
+                            val bottomNavVisible by produceState(true, tabNavigator.current) {
+                                // A shortcut can leave a selection before its tab shows the bar again.
+                                value = true
                                 showBottomNavEvent.receiveAsFlow().collectLatest { value = it }
                             }
                             AnimatedVisibility(
@@ -129,13 +138,9 @@ object HomeScreen : Screen() {
                                 exit = shrinkVertically(),
                             ) {
                                 NavigationBar {
-                                    TABS
-                                        // SY -->
-                                        .fastFilter { it.isEnabled() }
-                                        // SY <--
-                                        .fastForEach {
-                                            NavigationBarItem(it/* SY --> */, alwaysShowLabel/* SY <-- */)
-                                        }
+                                    destinations.fastFilter { it.tab.isEnabled() }.fastForEach {
+                                        NavigationBarItem(it, alwaysShowLabel)
+                                    }
                                 }
                             }
                         }
@@ -178,24 +183,32 @@ object HomeScreen : Screen() {
                 launch {
                     openTabEvent.receiveAsFlow().collectLatest {
                         tabNavigator.current = when (it) {
-                            is Tab.Library -> LibraryTab
-                            Tab.Updates -> UpdatesTab
-                            Tab.History -> HistoryTab
+                            is Tab.MangaLib -> LibraryTab
+                            is Tab.AnimeLib -> AnimeLibraryTab
+                            is Tab.Updates -> {
+                                Injekt.get<UiPreferences>().animeUpdates.set(it.anime)
+                                UpdatesTab
+                            }
+                            is Tab.History -> {
+                                Injekt.get<UiPreferences>().animeHistory.set(it.anime)
+                                HistoryTab
+                            }
                             is Tab.Browse -> {
-                                if (it.toExtensions) {
-                                    BrowseTab.showExtension()
-                                }
+                                BrowseTab.open(it)
                                 BrowseTab
                             }
                             is Tab.More -> MoreTab
                         }
 
-                        if (it is Tab.Library && it.mangaIdToOpen != null) {
+                        if (it is Tab.MangaLib && it.mangaIdToOpen != null) {
                             navigator.push(MangaScreen(it.mangaIdToOpen))
+                        }
+                        if (it is Tab.AnimeLib && it.animeIdToOpen != null) {
+                            navigator.push(AnimeScreen(it.animeIdToOpen))
                         }
                         if (it is Tab.More) {
                             if (it.toDownloads) {
-                                navigator.push(DownloadQueueScreen)
+                                navigator.push(if (it.anime) AnimeDownloadQueueScreen() else DownloadQueueScreen)
                                 // KMK -->
                             } else if (it.toLibraryUpdateErrors) {
                                 navigator.push(LibraryUpdateErrorScreen())
@@ -212,16 +225,16 @@ object HomeScreen : Screen() {
 
     @Composable
     private fun RowScope.NavigationBarItem(
-        tab: eu.kanade.presentation.util.Tab,
-        // SY -->
+        destination: Destination,
         alwaysShowLabel: Boolean,
-        // SY <--
     ) {
+        val tab = destination.tab
         val tabNavigator = LocalTabNavigator.current
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val selected = tabNavigator.current::class == tab::class
         NavigationBarItem(
+            modifier = Modifier.testTag(destination.tag),
             selected = selected,
             onClick = {
                 if (!selected) {
@@ -234,7 +247,7 @@ object HomeScreen : Screen() {
             label = {
                 Text(
                     text = tab.options.title,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -244,17 +257,17 @@ object HomeScreen : Screen() {
     }
 
     @Composable
-    fun NavigationRailItem(
-        tab: eu.kanade.presentation.util.Tab,
-        // SY -->
+    private fun NavigationRailItem(
+        destination: Destination,
         alwaysShowLabel: Boolean,
-        // SY <--
     ) {
+        val tab = destination.tab
         val tabNavigator = LocalTabNavigator.current
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val selected = tabNavigator.current::class == tab::class
         NavigationRailItem(
+            modifier = Modifier.testTag(destination.tag),
             selected = selected,
             onClick = {
                 if (!selected) {
@@ -267,7 +280,7 @@ object HomeScreen : Screen() {
             label = {
                 Text(
                     text = tab.options.title,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -277,23 +290,28 @@ object HomeScreen : Screen() {
     }
 
     @Composable
-    private fun NavigationIconItem(tab: eu.kanade.presentation.util.Tab) {
+    private fun NavigationIconItem(tab: NavigationTab) {
         BadgedBox(
             badge = {
                 when {
                     tab is UpdatesTab -> {
                         val count by produceState(initialValue = 0) {
                             val pref = Injekt.get<LibraryPreferences>()
+                            val anime = Injekt.get<AnimeLibraryPreferences>()
                             combine(
                                 pref.newShowUpdatesCount.changes(),
                                 pref.newUpdatesCount.changes(),
-                            ) { show, count -> if (show) count else 0 }
+                                anime.newShowUpdatesCount().changes(),
+                                anime.newUpdatesCount().changes(),
+                            ) { showManga, chapters, showAnime, episodes ->
+                                (if (showManga) chapters else 0) + (if (showAnime) episodes else 0)
+                            }
                                 .collectLatest { value = it }
                         }
                         if (count > 0) {
                             Badge {
                                 val desc = pluralStringResource(
-                                    MR.plurals.notification_chapters_generic,
+                                    AYMR.plurals.new_library_updates,
                                     count = count,
                                     count,
                                 )
@@ -304,10 +322,12 @@ object HomeScreen : Screen() {
                             }
                         }
                     }
-                    BrowseTab::class.isInstance(tab) -> {
+                    tab is BrowseTab -> {
                         val count by produceState(initialValue = 0) {
-                            Injekt.get<SourcePreferences>().extensionUpdatesCount.changes()
-                                .collectLatest { value = it }
+                            combine(
+                                Injekt.get<SourcePreferences>().extensionUpdatesCount.changes(),
+                                Injekt.get<AnimeSourcePreferences>().animeExtensionUpdatesCount().changes(),
+                            ) { manga, anime -> manga + anime }.collectLatest { value = it }
                         }
                         if (count > 0) {
                             Badge {
@@ -346,12 +366,14 @@ object HomeScreen : Screen() {
     }
 
     sealed interface Tab {
-        data class Library(val mangaIdToOpen: Long? = null) : Tab
-        data object Updates : Tab
-        data object History : Tab
-        data class Browse(val toExtensions: Boolean = false) : Tab
+        data class MangaLib(val mangaIdToOpen: Long? = null) : Tab
+        data class AnimeLib(val animeIdToOpen: Long? = null) : Tab
+        data class Updates(val anime: Boolean = false) : Tab
+        data class History(val anime: Boolean = false) : Tab
+        data class Browse(val toExtensions: Boolean = false, val anime: Boolean = false) : Tab
         data class More(
-            val toDownloads: Boolean,
+            val toDownloads: Boolean = false,
+            val anime: Boolean = false,
             // KMK -->
             val toLibraryUpdateErrors: Boolean = false,
             val toMangadexSettings: Boolean = false,

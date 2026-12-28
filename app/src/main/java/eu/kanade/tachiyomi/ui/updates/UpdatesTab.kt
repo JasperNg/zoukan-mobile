@@ -19,11 +19,14 @@ import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.presentation.components.MediaSwitcher
 import eu.kanade.presentation.updates.UpdateScreen
 import eu.kanade.presentation.updates.UpdatesDeleteConfirmationDialog
 import eu.kanade.presentation.updates.UpdatesFilterDialog
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.anime.ui.updates.AnimeUpdatesContent
+import eu.kanade.tachiyomi.anime.ui.updates.AnimeUpdatesTab
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
 import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
@@ -51,14 +54,18 @@ data object UpdatesTab : Tab {
             val isSelected = LocalTabNavigator.current.current.key == key
             val image = AnimatedImageVector.animatedVectorResource(R.drawable.anim_updates_enter)
             return TabOptions(
-                index = 1u,
+                index = 2u,
                 title = stringResource(MR.strings.label_recent_updates),
                 icon = rememberAnimatedVectorPainter(image, isSelected),
             )
         }
 
     override suspend fun onReselect(navigator: Navigator) {
-        navigator.push(DownloadQueueScreen)
+        if (Injekt.get<UiPreferences>().animeUpdates.get()) {
+            AnimeUpdatesTab.onReselect(navigator)
+        } else {
+            navigator.push(DownloadQueueScreen)
+        }
     }
 
     // SY -->
@@ -73,6 +80,17 @@ data object UpdatesTab : Tab {
 
     @Composable
     override fun Content() {
+        MediaSwitcher("updates", remember { Injekt.get<UiPreferences>().animeUpdates }) { anime, switcher ->
+            if (anime) {
+                AnimeUpdatesContent(mediaSwitcher = switcher)
+            } else {
+                MangaUpdatesContent(switcher)
+            }
+        }
+    }
+
+    @Composable
+    private fun MangaUpdatesContent(mediaSwitcher: @Composable () -> Unit) {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = rememberScreenModel { UpdatesScreenModel() }
@@ -84,6 +102,7 @@ data object UpdatesTab : Tab {
         // KMK <--
 
         UpdateScreen(
+            mediaSwitcher = mediaSwitcher,
             state = state,
             snackbarHostState = screenModel.snackbarHostState,
             lastUpdated = screenModel.lastUpdated,

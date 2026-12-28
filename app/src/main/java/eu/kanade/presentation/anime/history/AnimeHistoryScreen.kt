@@ -64,27 +64,31 @@ internal fun AnimeHistoryScreen(
     onOpen: (Long) -> Unit,
     onResume: (HistoryWithRelations) -> Unit,
     onRemove: (HistoryRemoval) -> Unit,
+    mediaSwitcher: @Composable () -> Unit = {},
 ) {
     var clearAll by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<HistoryWithRelations?>(null) }
     Scaffold(
         modifier = modifier.testTag("anime.history"),
         topBar = {
-            if (showTopBar) {
-                AnimeSearchBar(
-                    title = stringResource(MR.strings.label_recent_manga),
-                    tag = "anime.history",
-                    query = state.query,
-                    onQueryChange = onSearch,
-                ) {
-                    if (state.hasHistory) {
-                        AnimeAction(
-                            Icons.Outlined.DeleteSweep,
-                            stringResource(MR.strings.pref_clear_history),
-                            "anime.history.clear",
-                        ) { clearAll = true }
+            Column {
+                if (showTopBar) {
+                    AnimeSearchBar(
+                        title = stringResource(MR.strings.label_recent_manga),
+                        tag = "anime.history",
+                        query = state.query,
+                        onQueryChange = onSearch,
+                    ) {
+                        if (state.hasHistory) {
+                            AnimeAction(
+                                Icons.Outlined.DeleteSweep,
+                                stringResource(MR.strings.pref_clear_history),
+                                "anime.history.clear",
+                            ) { clearAll = true }
+                        }
                     }
                 }
+                mediaSwitcher()
             }
         },
         snackbarHost = { SnackbarHost(snackbarHost) },

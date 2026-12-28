@@ -1,9 +1,9 @@
 package eu.kanade.tachiyomi.anime.ui.library
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.graphics.res.animatedVectorResource
-import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
-import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -32,7 +33,6 @@ import eu.kanade.presentation.anime.library.AnimeLibrarySettings
 import eu.kanade.presentation.anime.library.AnimeLibraryToolbar
 import eu.kanade.presentation.anime.library.AnimeSelectionBar
 import eu.kanade.presentation.util.Tab
-import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.anime.data.library.AnimeLibraryUpdateJob
 import eu.kanade.tachiyomi.anime.ui.AnimeRoutes
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeScreen
@@ -55,11 +55,10 @@ data object AnimeLibraryTab : Tab {
     override val options: TabOptions
         @Composable
         get() = TabOptions(
-            index = 0u,
+            index = 1u,
             title = stringResource(AYMR.strings.label_anime_library),
-            icon = rememberAnimatedVectorPainter(
-                AnimatedImageVector.animatedVectorResource(R.drawable.anim_library_enter),
-                LocalTabNavigator.current.current.key == key,
+            icon = rememberVectorPainter(
+                if (LocalTabNavigator.current.current.key == key) Icons.Filled.VideoLibrary else Icons.Outlined.VideoLibrary,
             ),
         )
 

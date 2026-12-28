@@ -39,6 +39,7 @@ import `is`.xyz.mpv.prepareMemoryForPlayback
 import logcat.LogPriority
 import logcat.logcat
 import uy.kohesive.injekt.injectLazy
+import java.io.File
 
 class AniyomiMPVView(context: Context, attributes: AttributeSet? = null) : MPVView(context, attributes) {
 
@@ -48,6 +49,7 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet? = null) : MPVVi
     private val audioPreferences: AudioPreferences by injectLazy()
     private val advancedPreferences: AdvancedPlayerPreferences by injectLazy()
     private var mpvOptionNames = emptySet<String>()
+    private var configDirectory: File? = null
     private var preparing = false
 
     // Set mpv option unless it's present in mpv.conf
@@ -83,6 +85,7 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet? = null) : MPVVi
             preparing = false
         }
         if (isExiting) return
+        configDirectory = directory
         if (!memoryPrepared) prepareMemoryForPlayback(app)
         val cachePath = app.cacheDir.path
         val player = MPV(app) {
@@ -124,7 +127,8 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet? = null) : MPVVi
         mpv?.setOptionString("idle", "yes")
         mpv?.setOptionString("ytdl", "no")
         setSafeOptionString("tls-verify", "yes")
-        setSafeOptionString("tls-ca-file", "${context.filesDir.path}/${MpvConfig.MPV_DIR}/cacert.pem")
+        val directory = configDirectory ?: MpvConfig.directory(context.filesDir, advancedPreferences.mpvUserFiles().get())
+        setSafeOptionString("tls-ca-file", directory.resolve("cacert.pem").path)
 
         configureDemuxer(context, ::setSafeOptionString)
 

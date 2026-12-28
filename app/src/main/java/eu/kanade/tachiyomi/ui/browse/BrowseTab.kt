@@ -9,17 +9,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
-import eu.kanade.core.preference.asState
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.presentation.components.MediaSwitcher
 import eu.kanade.presentation.components.TabbedScreen
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.anime.ui.browse.AnimeExtensionsTabContent
+import eu.kanade.tachiyomi.anime.ui.browse.AnimeFeedTabContent
+import eu.kanade.tachiyomi.anime.ui.browse.AnimeGlobalSearchScreen
+import eu.kanade.tachiyomi.anime.ui.browse.AnimeMigrateTabContent
+import eu.kanade.tachiyomi.anime.ui.browse.AnimeSourcesTabContent
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsScreenModel
@@ -29,14 +33,13 @@ import eu.kanade.tachiyomi.ui.browse.feed.feedTab
 import eu.kanade.tachiyomi.ui.browse.migration.sources.migrateSourceTab
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.browse.source.sourcesTab
+import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.main.MainActivity
-import kotlinx.collections.immutable.persistentListOf
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.flow.MutableStateFlow
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -50,93 +53,83 @@ data object BrowseTab : Tab {
             val isSelected = LocalTabNavigator.current.current.key == key
             val image = AnimatedImageVector.animatedVectorResource(R.drawable.anim_browse_enter)
             return TabOptions(
-                index = 3u,
+                index = 4u,
                 title = stringResource(MR.strings.browse),
                 icon = rememberAnimatedVectorPainter(image, isSelected),
             )
         }
 
     override suspend fun onReselect(navigator: Navigator) {
-        navigator.push(GlobalSearchScreen())
+        if (Injekt.get<UiPreferences>().animeBrowse.get()) {
+            navigator.push(AnimeGlobalSearchScreen())
+        } else {
+            navigator.push(GlobalSearchScreen())
+        }
     }
 
-    private val switchToExtensionTabChannel = Channel<Unit>(1, BufferOverflow.DROP_OLDEST)
+    private val pendingTab = MutableStateFlow<HomeScreen.Tab.Browse?>(null)
 
-    fun showExtension() {
-        switchToExtensionTabChannel.trySend(Unit)
+    fun open(tab: HomeScreen.Tab.Browse) {
+        Injekt.get<UiPreferences>().animeBrowse.set(tab.anime)
+        pendingTab.value = tab
     }
 
     @Composable
     override fun Content() {
         val context = LocalContext.current
-        val scope = rememberCoroutineScope()
-        // SY -->
-        val hideFeedTab by remember { Injekt.get<UiPreferences>().hideFeedTab.asState(scope) }
-        val feedTabInFront by remember { Injekt.get<UiPreferences>().feedTabInFront.asState(scope) }
-        // SY <--
+        val preferences = remember { Injekt.get<UiPreferences>() }
+        val hideFeed by preferences.hideFeedTab.collectAsState()
+        val feedFirst by preferences.feedTabInFront.collectAsState()
 
-        // Hoisted for extensions tab's search bar
-        val extensionsScreenModel = rememberScreenModel { ExtensionsScreenModel() }
-        val extensionsState by extensionsScreenModel.state.collectAsState()
-
-        // KMK -->
-        val feedScreenModel = rememberScreenModel { FeedScreenModel() }
-        val bulkFavoriteScreenModel = rememberScreenModel { BulkFavoriteScreenModel() }
-        // KMK <--
-
-        // SY -->
-        val tabs = when {
-            hideFeedTab ->
-                persistentListOf(
-                    sourcesTab(),
-                    extensionsTab(extensionsScreenModel),
-                    migrateSourceTab(),
+        MediaSwitcher("browse", preferences.animeBrowse) { anime, switcher ->
+            val pages = browsePages(hideFeed = !anime && hideFeed, feedFirst = !anime && feedFirst)
+            val state = rememberPagerState { pages.size }
+            val request by pendingTab.collectAsState()
+            LaunchedEffect(request, pages) {
+                val target = request?.takeIf { it.anime == anime } ?: return@LaunchedEffect
+                val page = if (target.toExtensions) BrowsePage.Extensions else BrowsePage.Sources
+                state.scrollToPage(pages.indexOf(page))
+                pendingTab.compareAndSet(target, null)
+            }
+            if (anime) {
+                val tabs = pages.map { page ->
+                    when (page) {
+                        BrowsePage.Sources -> AnimeSourcesTabContent().copy(titleRes = MR.strings.label_sources)
+                        BrowsePage.Feed -> AnimeFeedTabContent()
+                        BrowsePage.Extensions -> AnimeExtensionsTabContent().copy(titleRes = MR.strings.label_extensions)
+                        BrowsePage.Migrate -> AnimeMigrateTabContent().copy(titleRes = MR.strings.label_migration)
+                    }
+                }
+                TabbedScreen(
+                    titleContent = switcher,
+                    tabs = tabs.toImmutableList(),
+                    tabTag = { "browse_anime_${pages[it].tag}" },
+                    state = state,
                 )
-
-            feedTabInFront ->
-                persistentListOf(
-                    feedTab(
-                        // KMK -->
-                        feedScreenModel,
-                        bulkFavoriteScreenModel,
-                        // KMK <--
-                    ),
-                    sourcesTab(),
-                    extensionsTab(extensionsScreenModel),
-                    migrateSourceTab(),
+            } else {
+                val extensions = rememberScreenModel { ExtensionsScreenModel() }
+                val extensionsState by extensions.state.collectAsState()
+                val feed = rememberScreenModel { FeedScreenModel() }
+                val favorites = rememberScreenModel { BulkFavoriteScreenModel() }
+                val tabs = pages.map { page ->
+                    when (page) {
+                        BrowsePage.Sources -> sourcesTab()
+                        BrowsePage.Feed -> feedTab(feed, favorites)
+                        BrowsePage.Extensions -> extensionsTab(extensions)
+                        BrowsePage.Migrate -> migrateSourceTab()
+                    }
+                }
+                TabbedScreen(
+                    titleContent = switcher,
+                    tabs = tabs.toImmutableList(),
+                    tabTag = { "browse_manga_${pages[it].tag}" },
+                    state = state,
+                    searchQuery = extensionsState.searchQuery,
+                    onChangeSearchQuery = extensions::search,
+                    feedScreenModel = feed,
+                    bulkFavoriteScreenModel = favorites,
                 )
-
-            else ->
-                persistentListOf(
-                    sourcesTab(),
-                    feedTab(
-                        // KMK -->
-                        feedScreenModel,
-                        bulkFavoriteScreenModel,
-                        // KMK <--
-                    ),
-                    extensionsTab(extensionsScreenModel),
-                    migrateSourceTab(),
-                )
-        }
-        // SY <--
-
-        val state = rememberPagerState { tabs.size }
-
-        TabbedScreen(
-            titleRes = MR.strings.browse,
-            tabs = tabs,
-            state = state,
-            searchQuery = extensionsState.searchQuery,
-            onChangeSearchQuery = extensionsScreenModel::search,
-            // KMK -->
-            feedScreenModel = feedScreenModel,
-            bulkFavoriteScreenModel = bulkFavoriteScreenModel,
-            // KMK <--
-        )
-        LaunchedEffect(Unit) {
-            switchToExtensionTabChannel.receiveAsFlow()
-                .collectLatest { state.scrollToPage(/* SY --> */2/* SY <-- */) }
+            }
         }
 
         LaunchedEffect(Unit) {
@@ -151,4 +144,19 @@ data object BrowseTab : Tab {
             // <-- AM (DISCORD)
         }
     }
+}
+
+internal enum class BrowsePage(val tag: String) {
+    Sources("sources"),
+    Feed("feed"),
+    Extensions("extensions"),
+    Migrate("migrate"),
+}
+
+internal fun browsePages(hideFeed: Boolean, feedFirst: Boolean) = buildList {
+    if (!hideFeed && feedFirst) add(BrowsePage.Feed)
+    add(BrowsePage.Sources)
+    if (!hideFeed && !feedFirst) add(BrowsePage.Feed)
+    add(BrowsePage.Extensions)
+    add(BrowsePage.Migrate)
 }

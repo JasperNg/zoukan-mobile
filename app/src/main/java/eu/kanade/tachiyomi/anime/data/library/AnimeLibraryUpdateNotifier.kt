@@ -4,11 +4,13 @@ import android.app.PendingIntent
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.anime.ui.AnimeRoutes
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.notify
+import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
@@ -41,7 +43,7 @@ class AnimeLibraryUpdateNotifier(
                     setContentText(entries)
                     setStyle(NotificationCompat.BigTextStyle().bigText(entries))
                 }
-                setContentIntent(openApp())
+                setContentIntent(AnimeRoutes.notificationIntent(context, Constants.SHORTCUT_ANIME_UPDATES, UPDATES))
                 setAutoCancel(true)
             }
         }
@@ -51,14 +53,10 @@ class AnimeLibraryUpdateNotifier(
             context.notify(ERROR, Notifications.CHANNEL_LIBRARY_ERROR) {
                 setSmallIcon(R.drawable.ic_warning_white_24dp)
                 setContentTitle(context.pluralStringResource(MR.plurals.notification_update_error, report.failures, report.failures))
-                setContentIntent(openApp())
+                setContentIntent(AnimeRoutes.notificationIntent(context, Constants.SHORTCUT_ANIMELIB, ERROR))
                 setAutoCancel(true)
             }
         }
-    }
-
-    private fun openApp() = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-        PendingIntent.getActivity(context, UPDATES, it, PendingIntent.FLAG_IMMUTABLE)
     }
 
     companion object {
