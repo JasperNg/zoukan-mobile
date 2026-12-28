@@ -1,11 +1,10 @@
 package eu.kanade.tachiyomi.util.system
 
 import android.annotation.SuppressLint
-import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
-import androidx.core.content.getSystemService
 import logcat.LogPriority
+import tachiyomi.core.common.util.system.MemoryTier
 import tachiyomi.core.common.util.system.logcat
 
 object DeviceUtil {
@@ -85,19 +84,7 @@ object DeviceUtil {
         "com.android.intentresolver",
     )
 
-    /**
-     * ActivityManager#isLowRamDevice is based on a system property, which isn't
-     * necessarily trustworthy. 1GB is supposedly the regular threshold.
-     *
-     * Instead, we consider anything with less than 3GB of RAM as low memory
-     * considering how heavy image processing can be.
-     */
-    fun isLowRamDevice(context: Context): Boolean {
-        val memInfo = ActivityManager.MemoryInfo()
-        context.getSystemService<ActivityManager>()!!.getMemoryInfo(memInfo)
-        val totalMemBytes = memInfo.totalMem
-        return totalMemBytes < 3L * 1024 * 1024 * 1024
-    }
+    fun isLowRamDevice(context: Context): Boolean = MemoryTier.from(context) == MemoryTier.LOW
 
     @SuppressLint("PrivateApi")
     private fun getSystemProperty(key: String?): String? {

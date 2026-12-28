@@ -293,7 +293,7 @@ class CloudflareInterceptor(
             try {
                 block()
             } catch (e: Throwable) {
-                // Only the host, as this also goes to the log file and Crashlytics
+                // Only the host, as this also goes to the log file
                 xLogE("WebView failed during Cloudflare bypass: host=${originalRequest.url.host}", e)
                 hasWebViewFailed = true
                 latch.countDown()

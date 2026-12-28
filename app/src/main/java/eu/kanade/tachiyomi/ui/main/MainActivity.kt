@@ -277,10 +277,9 @@ class MainActivity : BaseActivity() {
             // Saved so the just-updated dialog survives recreation (didMigration is false then), and a
             // pending app update keeps waiting for it
             var showChangelog by rememberSaveable {
-                mutableStateOf(
-                    (isReleaseBuildType && didMigration) ||
-                        (isPreviewBuildType && previewCurrentVersion > previewLastVersion.get()),
-                )
+                val upgraded = (isReleaseBuildType && didMigration) ||
+                    (isPreviewBuildType && previewCurrentVersion > previewLastVersion.get())
+                mutableStateOf(updaterEnabled && upgraded)
             }
             previewLastVersion.set(previewCurrentVersion)
             // KMK <--
@@ -721,7 +720,7 @@ class MainActivity : BaseActivity() {
                 HomeScreen.Tab.More(toDownloads = false, toMangadexSettings = true)
             }
             // KMK <--
-            Intent.ACTION_SEARCH, Intent.ACTION_SEND, "com.google.android.gms.actions.SEARCH_ACTION" -> {
+            Intent.ACTION_SEARCH, Intent.ACTION_SEND -> {
                 // If the intent match the "standard" Android search intent
                 // or the Google-specific search intent (triggered by saying or typing "search *query* on *Tachiyomi*" in Google Search/Google Assistant)
 

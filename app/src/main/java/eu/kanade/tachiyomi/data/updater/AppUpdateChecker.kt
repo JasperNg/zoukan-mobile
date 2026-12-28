@@ -5,6 +5,7 @@ import android.os.Build
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.util.system.isFossBuildType
 import eu.kanade.tachiyomi.util.system.isPreviewBuildType
+import eu.kanade.tachiyomi.util.system.updaterEnabled
 import exh.source.ExhPreferences
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.release.interactor.GetApplicationRelease
@@ -32,6 +33,8 @@ class AppUpdateChecker(
         autoUpdate: Boolean = AppUpdatePolicy.DISABLE_AUTO_DOWNLOAD !in exhPreferences.appShouldAutoUpdate.get(),
         // KMK <--
     ): GetApplicationRelease.Result {
+        if (!updaterEnabled) return GetApplicationRelease.Result.NoNewUpdate
+
         return withIOContext {
             val result = getApplicationRelease.await(
                 GetApplicationRelease.Arguments(
@@ -82,6 +85,8 @@ class AppUpdateChecker(
 
     // KMK -->
     suspend fun getReleaseNotes(): GetApplicationRelease.Result {
+        if (!updaterEnabled) return GetApplicationRelease.Result.NoNewUpdate
+
         return withIOContext {
             getApplicationRelease.awaitReleaseNotes(
                 GetApplicationRelease.Arguments(

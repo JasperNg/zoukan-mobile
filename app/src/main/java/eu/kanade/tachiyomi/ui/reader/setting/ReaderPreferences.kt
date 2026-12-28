@@ -14,6 +14,7 @@ import tachiyomi.i18n.sy.SYMR
 
 class ReaderPreferences(
     preferenceStore: PreferenceStore,
+    defaultPreloadSize: Int,
 ) {
 
     // region General
@@ -220,7 +221,7 @@ class ReaderPreferences(
 
     val preserveReadingPosition: Preference<Boolean> = preferenceStore.getBoolean("eh_preserve_reading_position", false)
 
-    val preloadSize: Preference<Int> = preferenceStore.getInt("eh_preload_size", 10)
+    val preloadSize: Preference<Int> = preferenceStore.getInt("eh_preload_size", defaultPreloadSize)
 
     val useAutoWebtoon: Preference<Boolean> = preferenceStore.getBoolean("eh_use_auto_webtoon", true)
 
