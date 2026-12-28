@@ -71,18 +71,19 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet? = null) : MPVVi
     suspend fun initialize(
         observer: MPV.EventObserver? = null,
         logObserver: MPV.LogObserver? = observer as? MPV.LogObserver,
+        memoryPrepared: Boolean = false,
     ) {
         check(mpv == null && !preparing) { "A player is already attached or being prepared" }
         isExiting = false
         preparing = true
         val app = context.applicationContext
         val directory = try {
-            MpvConfig.prepare(app, advancedPreferences)
+            MpvConfig.prepare(app, advancedPreferences).also { installButtonDispatcher(it) }
         } finally {
             preparing = false
         }
         if (isExiting) return
-        prepareMemoryForPlayback(app)
+        if (!memoryPrepared) prepareMemoryForPlayback(app)
         val cachePath = app.cacheDir.path
         val player = MPV(app) {
             it.setOptionString("config", "yes")

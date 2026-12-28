@@ -31,7 +31,7 @@ enum class SubtitlesBorderStyle(
 
     companion object {
         fun byValue(value: String): SubtitlesBorderStyle = entries.firstOrNull { it.value == value }
-            ?: throw IllegalArgumentException("Unsupported border style: $value")
+            ?: OutlineAndShadow
     }
 }
 
