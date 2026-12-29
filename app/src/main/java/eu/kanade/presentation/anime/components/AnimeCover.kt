@@ -114,7 +114,7 @@ private fun ArtworkImage(
             .memoryCacheKey("anime:$artwork")
             .fetcherFactory(ArtworkFetcher)
             .allowHardware(!software)
-            .allowRgb565(MemoryTier.from(context) != MemoryTier.HIGH)
+            .allowRgb565(MemoryTier.from(context) == MemoryTier.LOW)
             .build()
     }
 

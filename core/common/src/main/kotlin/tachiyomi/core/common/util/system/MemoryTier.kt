@@ -21,12 +21,12 @@ enum class MemoryTier(
         recommendedReaderPreloadPages = 2,
         maxConcurrentLibraryUpdateSources = 3,
     ),
-    RAM_8GB(
-        coilMemoryCapBytes = 64 * MIB,
-        coilDiskCacheMaxBytes = 150 * MIB,
-        mpvDemuxerMaxBytes = 32 * MIB,
-        recommendedReaderPreloadPages = 3,
-        maxConcurrentLibraryUpdateSources = 4,
+    RAM_12GB(
+        coilMemoryCapBytes = 96 * MIB,
+        coilDiskCacheMaxBytes = 250 * MIB,
+        mpvDemuxerMaxBytes = 48 * MIB,
+        recommendedReaderPreloadPages = 4,
+        maxConcurrentLibraryUpdateSources = 5,
     ),
     HIGH(
         coilMemoryCapBytes = 128 * MIB,
@@ -58,7 +58,7 @@ enum class MemoryTier(
 
         internal fun fromTotalMemory(totalMemBytes: Long): MemoryTier = when {
             totalMemBytes <= 4 * GIB -> LOW
-            totalMemBytes <= 8 * GIB -> RAM_8GB
+            totalMemBytes <= 12 * GIB -> RAM_12GB
             else -> HIGH
         }
 

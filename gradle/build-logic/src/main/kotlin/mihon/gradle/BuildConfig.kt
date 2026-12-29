@@ -8,6 +8,6 @@ interface BuildConfig {
 }
 
 val Project.Config: BuildConfig get() = object : BuildConfig {
-    override val enableCodeShrink: Boolean = !project.hasProperty("disable-code-shrink")
+    override val enableCodeShrink: Boolean = project.hasProperty("enable-code-shrink")
     override val includeDependencyInfo: Boolean = project.hasProperty("include-dependency-info")
 }

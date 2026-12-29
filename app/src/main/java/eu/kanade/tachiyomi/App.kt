@@ -285,7 +285,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             )
 
             crossfade((300 * this@App.animatorDurationScale).toInt())
-            allowRgb565(MemoryTier.from(context) != MemoryTier.HIGH)
+            allowRgb565(MemoryTier.from(context) == MemoryTier.LOW)
             // KMK -->
             if (EHLogLevel.isExtraLogging()) logger(DebugLogger())
             // KMK <--

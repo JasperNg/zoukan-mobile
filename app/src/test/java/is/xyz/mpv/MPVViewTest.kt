@@ -23,7 +23,7 @@ class MPVViewTest {
         val context = mockk<Context>()
         val budgets = mapOf(
             MemoryTier.LOW to (24 to 12),
-            MemoryTier.RAM_8GB to (32 to 16),
+            MemoryTier.RAM_12GB to (48 to 24),
             MemoryTier.HIGH to (64 to 32),
         )
         mockkObject(MemoryTier.Companion) {
@@ -62,7 +62,7 @@ class MPVViewTest {
                 every { MemoryTier.from(context) } returns MemoryTier.HIGH
                 prepareMemoryForPlayback(context)
                 verify(exactly = 0) { cache.clear() }
-                every { MemoryTier.from(context) } returns MemoryTier.RAM_8GB
+                every { MemoryTier.from(context) } returns MemoryTier.RAM_12GB
                 prepareMemoryForPlayback(context)
                 verify(exactly = 1) { cache.clear() }
                 every { MemoryTier.from(context) } returns MemoryTier.LOW

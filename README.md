@@ -11,7 +11,7 @@
 
 **Zoukan** is a free, open-source, de-Googled **manga & anime** app for Android. Modeled after **Aniyomi**, it brings **Komikku**'s manga reader and **Anikku**'s anime player together in one app.
 
-Built with Kotlin, Jetpack Compose and SQLDelight, Zoukan is tuned for phones with 8 GB of RAM.
+Built with Kotlin, Jetpack Compose and SQLDelight, Zoukan targets 12 GB RAM Android phones by default (with automatic scaling down on low-RAM devices).
 
 ## Features
 
@@ -25,7 +25,7 @@ Built with Kotlin, Jetpack Compose and SQLDelight, Zoukan is tuned for phones wi
 - **Restore without overwriting**. Zoukan adds missing entries, keeps your edits and bookmarks, and only moves progress forward.
   - Choose `Restore manga backup` or `Restore anime backup` to import just that library, even from a combined Aniyomi or Zoukan backup. The other library stays untouched.
 - **100% de-Googled** with no Google Play Services, Firebase, Google Drive or Google Cast. Sync your library across devices with the open-source `SyncYomi` service.
-- **Optimized for 8 GB of RAM** with a tiered Coil memory cache capped at 64 MiB on 8 GB devices. Zoukan uses `RGB_565` for eligible covers, evicts cached images on `onTrimMemory`, caps mpv's demuxer buffers and starts anime and torrent services on demand.
+- **Tuned for 12 GB RAM phones by default** with a tiered Coil memory cache capped at 96 MiB on 12 GB devices (32 MiB on low-RAM devices with `RGB_565` covers), `onTrimMemory` eviction, bounded mpv demuxer buffers (48 MiB / 24 MiB on 12 GB devices), and on-demand anime and torrent services. Non-minified release builds are the default.
 
 <details>
   <summary>Manga features from Komikku / Mihon / TachiyomiSY</summary>

@@ -63,11 +63,11 @@ class LowRamPerformanceE2ETest {
     fun deviceTierBoundsCoilAndMpvBudgets() {
         val info = ActivityManager.MemoryInfo()
         app.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
-        assertTrue("Run on the low-RAM or 8 GB AVD, totalMem=${info.totalMem}", info.totalMem in 1..8192 * MIB)
+        assertTrue("Run on the low-RAM or 12 GB AVD, totalMem=${info.totalMem}", info.totalMem in 1..12288 * MIB)
         val low = info.totalMem <= 4096 * MIB
-        assertEquals(if (low) MemoryTier.LOW else MemoryTier.RAM_8GB, MemoryTier.from(app))
+        assertEquals(if (low) MemoryTier.LOW else MemoryTier.RAM_12GB, MemoryTier.from(app))
 
-        val coilCap = if (low) 32 * MIB else 64 * MIB
+        val coilCap = if (low) 32 * MIB else 96 * MIB
         val budget = MemoryTier.coilMemoryCacheMaxBytes(app)
         assertTrue("Coil budget is $budget bytes", budget in 1..coilCap)
         assertTrue(budget <= (Runtime.getRuntime().maxMemory() * 0.15).toLong())
@@ -75,7 +75,7 @@ class LowRamPerformanceE2ETest {
 
         val forward = MemoryTier.mpvDemuxerMaxBytes(app)
         val back = MemoryTier.mpvDemuxerMaxBackBytes(app)
-        val demuxerCap = if (low) 24 * MIB else 32 * MIB
+        val demuxerCap = if (low) 24 * MIB else 48 * MIB
         assertTrue("MPV forward buffer is $forward bytes", forward in 1..demuxerCap)
         assertTrue("MPV back buffer is $back bytes", back in 1..demuxerCap / 2)
         val options = mutableMapOf<String, String>()

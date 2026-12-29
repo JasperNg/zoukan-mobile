@@ -6,14 +6,15 @@ import org.junit.jupiter.api.Test
 class MemoryTierTest {
 
     @Test
-    fun `physical memory thresholds include exactly four and eight GiB`() {
+    fun `physical memory thresholds include exactly four and twelve GiB`() {
         MemoryTier.fromTotalMemory(0) shouldBe MemoryTier.LOW
         MemoryTier.fromTotalMemory(2 * GIB) shouldBe MemoryTier.LOW
         MemoryTier.fromTotalMemory(4 * GIB) shouldBe MemoryTier.LOW
-        MemoryTier.fromTotalMemory(4 * GIB + 1) shouldBe MemoryTier.RAM_8GB
-        MemoryTier.fromTotalMemory(8 * GIB) shouldBe MemoryTier.RAM_8GB
-        MemoryTier.fromTotalMemory(8 * GIB + 1) shouldBe MemoryTier.HIGH
-        MemoryTier.fromTotalMemory(12 * GIB) shouldBe MemoryTier.HIGH
+        MemoryTier.fromTotalMemory(4 * GIB + 1) shouldBe MemoryTier.RAM_12GB
+        MemoryTier.fromTotalMemory(8 * GIB) shouldBe MemoryTier.RAM_12GB
+        MemoryTier.fromTotalMemory(12 * GIB) shouldBe MemoryTier.RAM_12GB
+        MemoryTier.fromTotalMemory(12 * GIB + 1) shouldBe MemoryTier.HIGH
+        MemoryTier.fromTotalMemory(16 * GIB) shouldBe MemoryTier.HIGH
     }
 
     @Test
@@ -28,8 +29,8 @@ class MemoryTierTest {
     @Test
     fun `image memory uses the smaller of the heap allowance and tier cap`() {
         MemoryTier.LOW.coilMemoryCacheMaxBytes(256 * MIB) shouldBe 32 * MIB
-        MemoryTier.RAM_8GB.coilMemoryCacheMaxBytes(256 * MIB) shouldBe 256 * MIB * 15 / 100
-        MemoryTier.RAM_8GB.coilMemoryCacheMaxBytes(512 * MIB) shouldBe 64 * MIB
+        MemoryTier.RAM_12GB.coilMemoryCacheMaxBytes(512 * MIB) shouldBe 512 * MIB * 15 / 100
+        MemoryTier.RAM_12GB.coilMemoryCacheMaxBytes(GIB) shouldBe 96 * MIB
         MemoryTier.HIGH.coilMemoryCacheMaxBytes(512 * MIB) shouldBe 512 * MIB * 15 / 100
         MemoryTier.HIGH.coilMemoryCacheMaxBytes(GIB) shouldBe 128 * MIB
         MemoryTier.HIGH.coilMemoryCacheMaxBytes(Long.MAX_VALUE) shouldBe 128 * MIB
@@ -38,24 +39,24 @@ class MemoryTierTest {
     @Test
     fun `disk and demuxer budgets use binary megabytes`() {
         MemoryTier.LOW.coilDiskCacheMaxBytes shouldBe 150 * MIB
-        MemoryTier.RAM_8GB.coilDiskCacheMaxBytes shouldBe 150 * MIB
+        MemoryTier.RAM_12GB.coilDiskCacheMaxBytes shouldBe 250 * MIB
         MemoryTier.HIGH.coilDiskCacheMaxBytes shouldBe 300 * MIB
 
         MemoryTier.LOW.mpvDemuxerMaxBytes shouldBe 24 * MIB
-        MemoryTier.RAM_8GB.mpvDemuxerMaxBytes shouldBe 32 * MIB
+        MemoryTier.RAM_12GB.mpvDemuxerMaxBytes shouldBe 48 * MIB
         MemoryTier.HIGH.mpvDemuxerMaxBytes shouldBe 64 * MIB
         MemoryTier.LOW.mpvDemuxerMaxBackBytes shouldBe 12 * MIB
-        MemoryTier.RAM_8GB.mpvDemuxerMaxBackBytes shouldBe 16 * MIB
+        MemoryTier.RAM_12GB.mpvDemuxerMaxBackBytes shouldBe 24 * MIB
         MemoryTier.HIGH.mpvDemuxerMaxBackBytes shouldBe 32 * MIB
     }
 
     @Test
     fun `reader and library concurrency budgets scale with physical memory`() {
         MemoryTier.LOW.recommendedReaderPreloadPages shouldBe 2
-        MemoryTier.RAM_8GB.recommendedReaderPreloadPages shouldBe 3
+        MemoryTier.RAM_12GB.recommendedReaderPreloadPages shouldBe 4
         MemoryTier.HIGH.recommendedReaderPreloadPages shouldBe 5
         MemoryTier.LOW.maxConcurrentLibraryUpdateSources shouldBe 3
-        MemoryTier.RAM_8GB.maxConcurrentLibraryUpdateSources shouldBe 4
+        MemoryTier.RAM_12GB.maxConcurrentLibraryUpdateSources shouldBe 5
         MemoryTier.HIGH.maxConcurrentLibraryUpdateSources shouldBe 6
     }
 
