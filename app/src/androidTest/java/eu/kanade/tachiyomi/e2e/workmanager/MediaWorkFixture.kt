@@ -24,7 +24,6 @@ import eu.kanade.tachiyomi.ui.player.PlayerOrientation
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
-import eu.kanade.tachiyomi.ui.reader.loader.ArchivePageLoader
 import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
@@ -114,14 +113,15 @@ internal abstract class MediaWorkFixture : LocalMediaE2ETest() {
         setForTest(showNavigationOverlayOnStart, false)
     }
 
-    protected fun awaitPage(reader: ReaderActivity, chapterId: Long, number: Int, count: Int, downloaded: Boolean, width: Int) {
+    protected fun awaitPage(reader: ReaderActivity, chapterId: Long, number: Int, count: Int, archive: Boolean, width: Int) {
         await("decoded page $number of $count for chapter $chapterId") {
             compose.runOnUiThread {
                 check(!reader.isFinishing) { "Reader closed before showing page $number" }
                 val state = reader.viewModel.state.value
                 val chapter = state.viewerChapters?.currChapter ?: return@runOnUiThread false
                 val loader = chapter.pageLoader
-                val local = if (downloaded) loader is DownloadPageLoader else loader is ArchivePageLoader
+                // Local CBZs also resolve through DownloadProvider. Only those delegate to ArchivePageLoader here.
+                val local = loader is DownloadPageLoader && loader.isLocal && loader.isArchive == archive
                 val pages = chapter.pages ?: return@runOnUiThread false
                 local && chapter.chapter.id == chapterId && pages.size == count &&
                     state.currentPage == number && pages[number - 1].status == Page.State.Ready &&

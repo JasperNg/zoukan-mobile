@@ -28,6 +28,7 @@ internal class DownloadPageLoader(
     private val context: Application by injectLazy()
 
     private var archivePageLoader: ArchivePageLoader? = null
+    val isArchive: Boolean get() = archivePageLoader != null
 
     override var isLocal: Boolean = true
 

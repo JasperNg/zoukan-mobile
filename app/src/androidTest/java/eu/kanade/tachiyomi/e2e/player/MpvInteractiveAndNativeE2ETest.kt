@@ -152,8 +152,13 @@ internal class MpvInteractiveAndNativeE2ETest : PlayerDeviceFixture() {
             assertEquals(1.0, mpv { getPropertyDouble("speed") })
             button(context.stringResource(AYMR.strings.player_speed, 1f))
             visibleText(label(AYMR.strings.player_sheets_speed_slider_label))
-            button(context.stringResource(AYMR.strings.player_speed, 1.5f))
+            // The trailing remove icon's touch target can overlap the center of a small chip.
+            // Activate the chip itself and verify that the preset changes speed and remains available.
+            val preset = context.stringResource(AYMR.strings.player_speed, 1.5f)
+            val chip = node(hasText(preset) and hasClickAction()).assertIsDisplayed()
+            chip.performSemanticsAction(SemanticsActions.OnClick)
             expect("1.5x preset") { getPropertyDouble("speed") == 1.5 }
+            assertTrue("1.5" in prefs.speedPresets().get())
             dismissOverlay()
 
             assertEquals(0.0, mpv { getPropertyDouble("panscan") })
