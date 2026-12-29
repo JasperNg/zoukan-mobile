@@ -395,6 +395,9 @@ internal class ExtensionInstallerLifecycleE2ETest : PlayerDeviceFixture() {
         val selected = entries.getValue(title)
         results[entry].performClick()
         await("MangaScreen") { compose.runOnUiThread { navigator?.lastItem is MangaScreen } }
+        // Voyager pushes synchronously, but the detail model only starts its fetch when composed.
+        // Advance the transition before the database-only wait, which cannot drive Compose frames.
+        compose.waitForIdle()
         val chapters = Injekt.get<GetChaptersByMangaId>()
         await("MangaFire chapters for $title", NETWORK_TIMEOUT) {
             chapters.await(selected.id).any { it.name.isNotBlank() && it.url.isNotBlank() }

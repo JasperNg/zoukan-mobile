@@ -291,14 +291,14 @@ internal class WorkManagerAndLifecycleE2ETest : MediaWorkFixture() {
         val reader = ActivityScenario.launch<ReaderActivity>(readerIntent)
         reader.use {
             val before = reader.resumed()
-            awaitPage(before, id, 1, 3, downloaded = false, width = 320)
+            awaitPage(before, id, 1, 3, archive = true, width = 320)
             compose.runOnUiThread { (before.viewModel.state.value.viewer as PagerViewer).moveToNext() }
-            awaitPage(before, id, 2, 3, downloaded = false, width = 340)
+            awaitPage(before, id, 2, 3, archive = true, width = 340)
             reader.recreate()
             val after = reader.resumed()
             assertNotSame(before, after)
             assertTrue(before.isDestroyed)
-            awaitPage(after, id, 2, 3, downloaded = false, width = 340)
+            awaitPage(after, id, 2, 3, archive = true, width = 340)
         }
         assertEquals(Lifecycle.State.DESTROYED, reader.state)
 

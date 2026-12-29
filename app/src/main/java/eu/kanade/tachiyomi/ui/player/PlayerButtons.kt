@@ -104,8 +104,9 @@ private val dispatcher = """
         mp.register_script_message(name .. '_long', guarded(hold))
         active[name] = {code = code, cleanup = cleanup}
     end
-    mp.observe_property('$BUTTONS_PROPERTY', 'string', function(_, json)
-        if not json then return end
+    -- The string format JSON-quotes user-data values. Read the original JSON string instead.
+    mp.observe_property('$BUTTONS_PROPERTY', 'native', function(_, json)
+        if type(json) ~= 'string' then return end
         local entries = utils.parse_json(json)
         if type(entries) ~= 'table' then return end
         for name, button in pairs(active) do

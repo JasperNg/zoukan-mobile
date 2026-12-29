@@ -8,6 +8,8 @@ import androidx.core.net.toFile
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.WorkInfo
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.domain.chapter.model.copyFromSChapter
+import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadJob
@@ -22,12 +24,17 @@ import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import nl.adaptivity.xmlutil.serialization.XML
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import tachiyomi.core.metadata.comicinfo.COMIC_INFO_FILE
+import tachiyomi.core.metadata.comicinfo.ComicInfo
 import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
@@ -86,6 +93,12 @@ internal class MangaFireDownloadE2ETest : DownloadFixture() {
         val directory = checkNotNull(
             provider.findChapterDir(chapter.name, chapter.scanlator, chapter.url, manga.ogTitle, source),
         ).uri.toFile()
+        val metadata = Injekt.get<XML>().decodeFromString(
+            ComicInfo.serializer(),
+            directory.resolve(COMIC_INFO_FILE).readText(),
+        )
+        assertEquals(chapter.name, metadata.title?.value)
+        assertEquals(source.getChapterUrl(chapter.toSChapter()), metadata.web?.value)
         val files = manager.buildPageList(source, manga, chapter).map { checkNotNull(it.uri).toFile() }
         assertEquals(pages.size, files.size)
         val widths = files.mapIndexed { index, file ->
@@ -101,9 +114,9 @@ internal class MangaFireDownloadE2ETest : DownloadFixture() {
         setForTest(Injekt.get<BasePreferences>().downloadedOnly, true)
         val getChapter = Injekt.get<GetChapter>()
         withMediaActivity<ReaderActivity>(ReaderActivity.newIntent(context, manga.id, chapter.id)) { reader ->
-            awaitPage(reader, chapter.id, 1, pages.size, downloaded = true, width = widths[0])
+            awaitPage(reader, chapter.id, 1, pages.size, archive = false, width = widths[0])
             compose.runOnUiThread { (reader.viewModel.state.value.viewer as PagerViewer).moveToNext() }
-            awaitPage(reader, chapter.id, 2, pages.size, downloaded = true, width = widths[1])
+            awaitPage(reader, chapter.id, 2, pages.size, archive = false, width = widths[1])
             await("reader progress persisted to SQLDelight") { getChapter.await(chapter.id)?.lastPageRead == 1L }
         }
         assertEquals(1L, runBlocking { getChapter.await(chapter.id)?.lastPageRead })
@@ -144,17 +157,28 @@ internal class MangaFireDownloadE2ETest : DownloadFixture() {
     private suspend fun selectChapter(source: HttpSource): Triple<Manga, Chapter, List<Resource>> {
         var title = "MangaFire"
         var url = "/manga/e2e.$unique"
-        var selected = SChapter("Chapter 1", "/read/e2e.$unique/en/chapter-1", chapter_number = 1f)
+        // MangaFire builds its ComicInfo link from the chapter ID and the source-specific manga URL.
+        var selected = SChapter("Chapter 1", "1", chapter_number = 1f).apply {
+            memo = buildJsonObject { put("manga_url", "/read/e2e.$unique/en") }
+        }
         // Snapshot a complete chapter before queueing. This avoids retrying a refused CDN request
         // and lets the worker consume exactly the same bytes even if the remote URLs expire.
         val live = liveProbe(source.name, { source.client }) {
-            val item = source.getPopularManga(1).mangas.first { it.title.isNotBlank() && it.url.isNotBlank() }
-            title = item.title
-            url = item.url
-            // This source API exposes the chapter list through getMangaUpdate(fetchChapters = true).
-            selected = source.getMangaUpdate(item, emptyList(), fetchDetails = false, fetchChapters = true)
-                .chapters.first { it.url.isNotBlank() && it.name.isNotBlank() }
-            val pages = source.getPageList(selected)
+            // A long-strip chapter can exceed the snapshot budget after hundreds of requests.
+            // Compare at most two page lists before fetching images. Never truncate a chapter.
+            val candidates = source.getPopularManga(1).mangas.filter { it.title.isNotBlank() && it.url.isNotBlank() }
+            var pages = emptyList<Page>()
+            for (item in candidates.take(2)) {
+                val chapter = source.getMangaUpdate(item, emptyList(), fetchDetails = false, fetchChapters = true)
+                    .chapters.first { it.url.isNotBlank() && it.name.isNotBlank() }
+                val list = source.getPageList(chapter)
+                if (list.size < 2 || (pages.isNotEmpty() && list.size >= pages.size)) continue
+                title = item.title
+                url = item.url
+                selected = chapter
+                pages = list
+                if (pages.size <= 40) break
+            }
             check(pages.size >= 2)
             var remaining = 16L * 1024 * 1024
             pages.map { page ->
@@ -186,13 +210,8 @@ internal class MangaFireDownloadE2ETest : DownloadFixture() {
         )
         val manga = repository.insertNetworkManga(listOf(row)).single()
         afterTest { repository.deleteManga(manga.id) }
-        val chapter = Chapter.create().copy(
+        val chapter = Chapter.create().copyFromSChapter(selected).copy(
             mangaId = manga.id,
-            name = selected.name,
-            url = selected.url,
-            scanlator = selected.scanlator,
-            chapterNumber = selected.chapter_number.toDouble(),
-            dateUpload = selected.date_upload,
             dateFetch = System.currentTimeMillis(),
         )
         return Triple(manga, Injekt.get<ChapterRepository>().addAll(listOf(chapter)).single(), pages)

@@ -144,7 +144,7 @@ fun PlayerControls(
     val isLoadingEpisode by viewModel.isLoadingEpisode.collectAsState()
     val isStopped by viewModel.isStopped.collectAsState()
     val pausedForCache by viewModel.mpv.propFlow<Boolean>("paused-for-cache").collectAsState()
-    val coreIdle by viewModel.mpv.propFlow<Boolean>("core-idle").collectAsState()
+    val seeking by viewModel.mpv.propFlow<Boolean>("seeking").collectAsState()
     val paused by viewModel.mpv.propFlow<Boolean>("pause").collectAsState()
     val duration by viewModel.mpv.propFlow<Int>("duration").collectAsState()
     val position by viewModel.mpv.propFlow<Int>("time-pos").collectAsState()
@@ -389,7 +389,9 @@ fun PlayerControls(
                     )
                 }
 
-                val isLoading = pausedForCache == true || (coreIdle == true && paused == false)
+                // core-idle also covers the initial pause and can stay set after playback starts.
+                // Only buffering and an active seek should replace the play/pause control mid-file.
+                val isLoading = pausedForCache == true || (seeking == true && paused == false)
 
                 AnimatedVisibility(
                     visible = controls.showButtons || gestureSeekAmount != null || isLoading || isLoadingEpisode,
