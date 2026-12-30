@@ -4,6 +4,7 @@ package eu.kanade.tachiyomi
 import android.annotation.SuppressLint
 import android.app.Application
 import android.app.PendingIntent
+import android.app.UiModeManager
 import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks2
 import android.content.Context
@@ -42,7 +43,7 @@ import eu.kanade.domain.SYDomainModule
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.domain.ui.UiPreferences
-import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
+import eu.kanade.domain.ui.model.applyNightMode
 import eu.kanade.tachiyomi.anime.data.library.AnimeLibraryUpdateJob
 import eu.kanade.tachiyomi.anime.di.AnimeAppModule
 import eu.kanade.tachiyomi.anime.di.AnimeDomainModule
@@ -83,8 +84,10 @@ import exh.log.XLogLogcatLogger
 import exh.log.xLogD
 import exh.log.xLogE
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import logcat.AndroidLogcatLogger
 import logcat.LogPriority
 import logcat.LogcatLogger
@@ -143,6 +146,20 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
         registerAppModules()
 
+        val scope = ProcessLifecycleOwner.get().lifecycleScope
+        val platformNightMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(UiModeManager::class.java)?.let { it::setApplicationNightMode }
+        } else {
+            null
+        }
+        val themeMode = Injekt.get<UiPreferences>().themeMode
+        themeMode.changes()
+            // Emit synchronously on Main.immediate before the buffered preference flow starts.
+            .onStart { emit(themeMode.get()) }
+            .distinctUntilChanged()
+            .onEach { it.applyNightMode(platformNightMode) }
+            .launchIn(scope)
+
         setupExhLogging() // EXH logging
         if (!LogcatLogger.isInstalled) {
             val minLogPriority = when {
@@ -160,8 +177,6 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         setupNotificationChannels()
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
-
-        val scope = ProcessLifecycleOwner.get().lifecycleScope
 
         // Show notification to disable Incognito Mode when it's enabled
         basePreferences.incognitoMode.changes()
@@ -201,8 +216,6 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         basePreferences.hardwareBitmapThreshold.changes()
             .onEach { ImageUtil.hardwareBitmapThreshold = it }
             .launchIn(scope)
-
-        setAppCompatDelegateThemeMode(Injekt.get<UiPreferences>().themeMode.get())
 
         // KMK -->
         MangaCoverMetadata.load()

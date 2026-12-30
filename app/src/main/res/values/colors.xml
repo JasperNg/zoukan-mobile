@@ -2,5 +2,6 @@
 <resources>
     <!-- KMK -->
     <color name="ic_launcher">#7C3AED</color>
+    <color name="splash">@color/tachiyomi_surface</color>
     <!-- /KMK -->
 </resources>

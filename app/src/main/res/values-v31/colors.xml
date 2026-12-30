@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android draws the starting window before we can read the palette preference. Default to Monet. -->
+    <color name="splash">@color/m3_sys_color_dynamic_light_surface</color>
+</resources>

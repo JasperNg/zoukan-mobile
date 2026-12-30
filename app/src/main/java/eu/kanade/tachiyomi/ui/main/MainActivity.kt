@@ -6,6 +6,7 @@ import android.app.assist.AssistContent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
@@ -15,7 +16,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -76,6 +78,7 @@ import eu.kanade.presentation.more.settings.screen.data.RestoreBackupScreen
 import eu.kanade.presentation.util.AssistContentScreen
 import eu.kanade.presentation.util.DefaultNavigatorScreenTransition
 import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.anime.ui.browse.AnimeExtensionStoresScreen
 import eu.kanade.tachiyomi.data.BackupRestoreStatus
 import eu.kanade.tachiyomi.data.LibraryUpdateStatus
@@ -112,6 +115,7 @@ import exh.log.DebugModeOverlay
 import exh.source.ExhPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
@@ -121,6 +125,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import mihon.core.migration.Migrator
 import mihon.core.migration.Migrator.scope
@@ -166,7 +171,7 @@ class MainActivity : BaseActivity() {
     private val getIncognitoState: GetIncognitoState by injectLazy()
 
     // To be checked by splash screen. If true then splash screen will be removed.
-    var ready = false
+    var ready by mutableStateOf(false)
 
     private var navigator: Navigator? = null
 
@@ -224,6 +229,8 @@ class MainActivity : BaseActivity() {
         val hasDebugOverlay = (isDebugBuildType || BuildConfig.BUILD_TYPE == "releaseTest")
         // SY <--
 
+        val windowBackground = ColorDrawable(getColor(R.color.splash))
+        window.setBackgroundDrawable(windowBackground)
         setComposeContent {
             val context = LocalContext.current
 
@@ -245,7 +252,9 @@ class MainActivity : BaseActivity() {
             val updatingProgress by libraryUpdateStatus.progress.collectAsState()
             // KMK <--
 
-            val isSystemInDarkTheme = isSystemInDarkTheme()
+            val surface = MaterialTheme.colorScheme.surface
+            // Match the window behind the moving content to the actual palette, including AMOLED.
+            SideEffect { windowBackground.color = surface.toArgb() }
             val statusBarBackgroundColor = when {
                 // KMK -->
                 updating -> UpdatingBannerBackgroundColor
@@ -255,15 +264,15 @@ class MainActivity : BaseActivity() {
                 indexing -> IndexingBannerBackgroundColor
                 downloadOnly -> DownloadedOnlyBannerBackgroundColor
                 incognito -> IncognitoModeBannerBackgroundColor
-                else -> MaterialTheme.colorScheme.surface
+                else -> surface
             }
-            LaunchedEffect(isSystemInDarkTheme, statusBarBackgroundColor) {
+            LaunchedEffect(surface, statusBarBackgroundColor) {
                 // Draw edge-to-edge and set system bars color to transparent
                 val lightStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK)
                 val darkStyle = SystemBarStyle.dark(Color.TRANSPARENT)
                 enableEdgeToEdge(
                     statusBarStyle = if (statusBarBackgroundColor.luminance() > 0.5) lightStyle else darkStyle,
-                    navigationBarStyle = if (isSystemInDarkTheme) darkStyle else lightStyle,
+                    navigationBarStyle = if (surface.luminance() > 0.5) lightStyle else darkStyle,
                 )
             }
 
@@ -472,12 +481,7 @@ class MainActivity : BaseActivity() {
             // SY <--
         }
 
-        val startTime = System.currentTimeMillis()
-        splashScreen?.setKeepOnScreenCondition {
-            val elapsed = System.currentTimeMillis() - startTime
-            elapsed <= SPLASH_MIN_DURATION || (!ready && elapsed <= SPLASH_MAX_DURATION)
-        }
-        setSplashScreenExitAnimation(splashScreen)
+        if (splashScreen != null) setSplashScreenExitAnimation(splashScreen, windowBackground)
 
         if (isLaunch && libraryPreferences.autoClearChapterCache.get()) {
             lifecycleScope.launchIO {
@@ -641,20 +645,21 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    /**
-     * Sets custom splash screen exit animation on devices prior to Android 12.
-     *
-     * When custom animation is used, status and navigation bar color will be set to transparent and will be restored
-     * after the animation is finished.
-     */
-    @Suppress("Deprecation")
-    private fun setSplashScreenExitAnimation(splashScreen: SplashScreen?) {
-        val root = findViewById<View>(android.R.id.content)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && splashScreen != null) {
-            window.statusBarColor = Color.TRANSPARENT
-            window.navigationBarColor = Color.TRANSPARENT
-
+    private fun setSplashScreenExitAnimation(splashScreen: SplashScreen, windowBackground: ColorDrawable) {
+        val waitForContent = lifecycleScope.launch {
+            withTimeoutOrNull(SPLASH_MAX_DURATION) {
+                delay(SPLASH_MIN_DURATION)
+                snapshotFlow { ready }.first { it }
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setKeepOnScreenCondition { waitForContent.isActive }
+        } else {
+            // Without a system preview, let AndroidX draw immediately and hold its view until content is ready.
+            val root = findViewById<View>(android.R.id.content)
             splashScreen.setOnExitAnimationListener { splashProvider ->
+                splashProvider.view.setBackgroundColor(windowBackground.color)
+                splashProvider.view.isClickable = true
                 // For some reason the SplashScreen applies (incorrect) Y translation to the iconView
                 splashProvider.iconView.translationY = 0F
 
@@ -679,8 +684,11 @@ class MainActivity : BaseActivity() {
                     }
                 }
 
-                activityAnim.start()
-                splashAnim.start()
+                lifecycleScope.launch {
+                    waitForContent.join()
+                    activityAnim.start()
+                    splashAnim.start()
+                }
             }
         }
     }
@@ -792,8 +800,8 @@ class MainActivity : BaseActivity() {
 }
 
 // Splash screen
-private const val SPLASH_MIN_DURATION = 500 // ms
-private const val SPLASH_MAX_DURATION = 5000 // ms
+private const val SPLASH_MIN_DURATION = 500L // ms
+private const val SPLASH_MAX_DURATION = 5000L // ms
 private const val SPLASH_EXIT_ANIM_DURATION = 400L // ms
 
 // KMK -->
