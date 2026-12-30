@@ -83,8 +83,12 @@ class AnimeCategoryScreen : Screen() {
                     listState = list,
                     onMove = model::changeOrder,
                 ) { category ->
+                    val index = categories.indexOfFirst { it.id == category.id }
                     AnimeCategoryItem(
                         category = category,
+                        canMoveUp = index > 0,
+                        canMoveDown = index in 0 until categories.lastIndex,
+                        onMove = { model.changeOrder(category, index + it) },
                         onRename = { renaming = category },
                         onHide = { model.hideCategory(category) },
                         onDelete = { deleting = category },

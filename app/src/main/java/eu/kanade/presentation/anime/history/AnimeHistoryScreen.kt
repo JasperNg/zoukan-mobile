@@ -7,13 +7,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -50,6 +51,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.components.ListGroupHeader
+import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
@@ -172,18 +174,24 @@ private fun HistoryRow(item: HistoryWithRelations, onOpen: () -> Unit, onResume:
     val tag = "anime.history.${item.id}"
     Row(
         modifier = Modifier.fillMaxWidth().testTag(tag).clickable(onClick = onResume)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .heightIn(min = 96.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AnimeCover(
             cover = item.coverData,
-            modifier = Modifier.width(56.dp).aspectRatio(2f / 3).clip(MaterialTheme.shapes.small)
+            modifier = Modifier.width(48.dp).aspectRatio(2f / 3).clip(MaterialTheme.shapes.small)
                 .testTag("$tag.cover").clickable(onClick = onOpen),
             contentDescription = item.title,
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                item.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (item.read) DISABLED_ALPHA else 1f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             val episode = if (item.chapterNumber >= 0) {
                 stringResource(AYMR.strings.display_mode_episode, formatEpisodeNumber(item.chapterNumber))
             } else {
@@ -197,7 +205,7 @@ private fun HistoryRow(item: HistoryWithRelations, onOpen: () -> Unit, onResume:
             PlaybackProgress(item.lastPageRead, item.totalPages, item.read)
         }
         AnimePlayButton("$tag.resume", onResume)
-        AnimeAction(Icons.Outlined.RemoveCircleOutline, stringResource(MR.strings.action_remove), "$tag.remove") {
+        AnimeAction(Icons.Outlined.Delete, stringResource(MR.strings.action_remove), "$tag.remove") {
             onRemove()
         }
     }

@@ -27,6 +27,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.SectionCard
 import tachiyomi.presentation.core.i18n.stringResource
+import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
@@ -65,6 +66,7 @@ internal fun AnimeStatsContent(
         item {
             SectionCard(MR.strings.label_titles_section) {
                 Row {
+                    StatsItem((stats.titles - stats.started).toString(), stringResource(AYMR.strings.unseen))
                     StatsItem(stats.started.toString(), stringResource(MR.strings.label_started))
                     StatsItem(stats.local.toString(), stringResource(MR.strings.label_local))
                 }
@@ -84,6 +86,10 @@ internal fun AnimeStatsContent(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row {
                         StatsItem(stats.trackedTitles.toString(), stringResource(MR.strings.label_tracked_titles))
+                        StatsItem(
+                            stats.meanScore?.let { "%.2f ★".format(Locale.ENGLISH, it) } ?: stringResource(MR.strings.not_applicable),
+                            stringResource(MR.strings.label_mean_score),
+                        )
                         StatsItem(stats.trackerCounts.size.toString(), stringResource(MR.strings.label_used))
                     }
                     stats.trackerCounts.forEach { (tracker, count) ->

@@ -3,6 +3,8 @@ package eu.kanade.tachiyomi.anime.ui.core
 import aniyomi.domain.anime.SeasonAnime
 import eu.kanade.domain.anime.interactor.SetAnimeSeenStatus
 import eu.kanade.domain.anime.interactor.UpdateAnime
+import eu.kanade.presentation.anime.components.EpisodeSelection
+import eu.kanade.presentation.anime.components.EpisodeTarget
 import eu.kanade.presentation.anime.components.formatPlaybackTime
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.tachiyomi.anime.data.download.AnimeDownloadManager
@@ -12,6 +14,7 @@ import eu.kanade.tachiyomi.anime.ui.detail.AnimeDetails
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeEdits
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeInfoDraft
 import eu.kanade.tachiyomi.anime.ui.detail.EpisodeActions
+import eu.kanade.tachiyomi.anime.ui.detail.EpisodeBatchAction
 import eu.kanade.tachiyomi.anime.ui.detail.EpisodeFilter
 import eu.kanade.tachiyomi.anime.ui.detail.migrationEpisodeUpdates
 import eu.kanade.tachiyomi.anime.ui.detail.visibleEpisodes
@@ -171,6 +174,40 @@ class AnimeScreenModelTest {
         shouldThrow<IOException> { actions.toggleSeen(2) }
         coVerify(exactly = 1) { status.await(true, unseen) }
         coVerify(exactly = 2) { status.await(false, seen) }
+    }
+
+    @Test
+    fun `episode selection survives grouping and drops filtered episodes`() {
+        val selection = EpisodeSelection()
+        val first = EpisodeTarget(1, bookmarked = false, local = true)
+        val second = EpisodeTarget(2, bookmarked = false, local = false)
+        selection.selectAll(listOf(first, second, first))
+        selection.ids shouldBe setOf(1L, 2L)
+        selection.toggleGroup(setOf(1, 2))
+        selection.active shouldBe false
+        selection.toggle(1)
+        selection.toggleGroup(setOf(1, 2))
+        selection.retain(listOf(second))
+        selection.ids shouldBe setOf(2L)
+        selection.toggle(2)
+        selection.active shouldBe false
+    }
+
+    @Test
+    fun `batch seen changes use one tracker update and skip vanished episodes`() = runTest {
+        val downloads = mockk<AnimeDownloadManager>()
+        every { downloads.queueState } returns MutableStateFlow(emptyList())
+        val get = mockk<GetEpisode>()
+        val status = mockk<SetAnimeSeenStatus>()
+        val first = episode(1)
+        val second = episode(2)
+        coEvery { get.await(1L) } returns first
+        coEvery { get.await(2L) } returns second
+        coEvery { get.await(3L) } returns null
+        coEvery { status.await(true, first, second) } returns SetAnimeSeenStatus.Result.Success
+        val actions = EpisodeActions(downloads, mockk(), get, status)
+        actions.applySelection(setOf(1L, 2L, 3L), EpisodeBatchAction.Seen) shouldBe true
+        coVerify(exactly = 1) { status.await(true, first, second) }
     }
 
     @Test

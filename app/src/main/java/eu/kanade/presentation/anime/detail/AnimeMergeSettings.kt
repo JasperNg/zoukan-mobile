@@ -3,8 +3,10 @@ package eu.kanade.presentation.anime.detail
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -22,10 +24,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.anime.components.AnimeAction
 import eu.kanade.presentation.anime.components.AnimeCancelButton
+import eu.kanade.presentation.anime.components.AnimeCover
 import eu.kanade.tachiyomi.anime.source.AnimeSourceManager
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeDetailData
 import exh.source.MERGED_SOURCE_ID
@@ -100,7 +105,11 @@ internal fun AnimeMergeSettings(
                     }
                     if (owner != null) {
                         TextButton(onClick = { onOpen(owner.id) }, modifier = Modifier.testTag("$tag.open")) {
-                            Text(owner.title)
+                            AnimeCover(
+                                owner,
+                                Modifier.padding(end = 12.dp).width(32.dp).aspectRatio(2f / 3).clip(MaterialTheme.shapes.extraSmall),
+                            )
+                            Text(owner.title, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     CheckboxItem(stringResource(ANKMR.strings.episode_updates_merged_entry), ref.getChapterUpdates) {

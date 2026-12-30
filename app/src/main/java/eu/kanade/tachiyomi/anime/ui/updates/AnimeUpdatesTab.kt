@@ -77,6 +77,7 @@ fun AnimeUpdatesContent(
             context.startActivity(AnimeRoutes.createPlayerIntent(context, animeId, episodeId))
         },
         onSeen = model::toggleSeen,
+        onBatch = model::applySelection,
         onDownload = model::download,
     )
 }

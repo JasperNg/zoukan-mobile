@@ -1,6 +1,5 @@
 package eu.kanade.presentation.anime.detail
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,15 +8,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.AttachMoney
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Done
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,18 +36,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil3.Image
-import eu.kanade.presentation.anime.components.AnimeBackdrop
 import eu.kanade.presentation.anime.components.AnimeCover
 import eu.kanade.presentation.manga.components.ExpandableMangaDescription
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeDetails
+import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
@@ -65,31 +71,19 @@ internal fun AnimeDetailHeader(
     var preview by rememberSaveable { mutableStateOf(false) }
     Column {
         Box {
-            Box(Modifier.fillMaxWidth().height(232.dp)) {
-                AnimeBackdrop(anime, Modifier.matchParentSize())
-                Box(
-                    Modifier.matchParentSize().background(
-                        Brush.verticalGradient(
-                            0f to colors.surface.copy(alpha = 0.2f),
-                            0.45f to colors.surface.copy(alpha = 0.85f),
-                            1f to colors.surface,
-                        ),
-                    ),
-                )
-            }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 88.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AnimeCover(
                     anime = anime,
-                    modifier = Modifier.width(108.dp).aspectRatio(2f / 3).clip(MaterialTheme.shapes.medium)
+                    modifier = Modifier.width(100.dp).aspectRatio(2f / 3).clip(MaterialTheme.shapes.small)
                         .testTag("anime.detail.cover").clickable { preview = true },
                     contentDescription = anime.title,
                     onLoaded = onCover,
                 )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         anime.title,
                         style = MaterialTheme.typography.titleLarge,
@@ -102,9 +96,25 @@ internal fun AnimeDetailHeader(
                             modifier = Modifier.clickable { onSearch(name) },
                         )
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            when (anime.status.toInt()) {
+                                SAnime.ONGOING -> Icons.Outlined.Schedule
+                                SAnime.COMPLETED -> Icons.Outlined.DoneAll
+                                SAnime.LICENSED -> Icons.Outlined.AttachMoney
+                                SAnime.PUBLISHING_FINISHED -> Icons.Outlined.Done
+                                SAnime.CANCELLED -> Icons.Outlined.Close
+                                SAnime.ON_HIATUS -> Icons.Outlined.Pause
+                                else -> Icons.Outlined.Block
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 4.dp).size(16.dp),
+                        )
+                        Text(animeStatus(anime.status), style = MaterialTheme.typography.bodyMedium)
+                    }
                     Text(
-                        "${animeStatus(anime.status)} · ${details.sourceName}",
-                        style = MaterialTheme.typography.labelLarge,
+                        details.sourceName,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )
                     anime.parentId?.let { parent ->
@@ -145,7 +155,21 @@ internal fun AnimeDetailHeader(
                     onClick = { onAction(DetailAction.Web) },
                     onLongClick = { context.copyToClipboard(url, url) },
                 )
-            }
+            } ?: ActionButton(
+                title = stringResource(MR.strings.action_edit_notes),
+                icon = Icons.Outlined.EditNote,
+                active = !anime.notes.isNullOrBlank(),
+                tag = "anime.detail.notes",
+                onClick = { onAction(DetailAction.Notes) },
+            )
+            ActionButton(
+                title = stringResource(MR.strings.action_share),
+                icon = Icons.Outlined.Share,
+                active = false,
+                tag = "anime.detail.share",
+                description = stringResource(MR.strings.action_share),
+                onClick = { onAction(DetailAction.Share) },
+            )
         }
         ExpandableMangaDescription(
             defaultExpandState = expanded,
@@ -164,7 +188,7 @@ internal fun AnimeDetailHeader(
         Dialog(onDismissRequest = { preview = false }) {
             AnimeCover(
                 anime,
-                Modifier.fillMaxWidth().aspectRatio(2f / 3).clip(MaterialTheme.shapes.medium).clickable { preview = false },
+                Modifier.fillMaxWidth().aspectRatio(2f / 3).clip(MaterialTheme.shapes.small).clickable { preview = false },
                 anime.title,
             )
         }
@@ -178,13 +202,14 @@ private fun RowScope.ActionButton(
     active: Boolean,
     tag: String,
     onClick: () -> Unit,
+    description: String? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
     val tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     TextButton(onClick = onClick, onLongClick = onLongClick, modifier = Modifier.weight(1f).testTag(tag)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-            Text(title, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, color = tint)
+            Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(20.dp))
+            Text(title, fontSize = 12.sp, textAlign = TextAlign.Center, color = tint)
         }
     }
 }

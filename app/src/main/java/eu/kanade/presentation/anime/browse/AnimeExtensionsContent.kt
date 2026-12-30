@@ -1,5 +1,7 @@
 package eu.kanade.presentation.anime.browse
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,8 +18,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +55,7 @@ import tachiyomi.presentation.core.components.ListGroupHeader
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
+import android.provider.Settings as AndroidSettings
 
 @Composable
 internal fun AnimeExtensionsContent(
@@ -75,8 +80,8 @@ internal fun AnimeExtensionsContent(
         val groups = remember(extensions, query) {
             listOf(
                 MR.strings.ext_updates_pending to extensions.updates,
-                MR.strings.ext_untrusted to extensions.untrusted,
                 MR.strings.ext_installed to extensions.installed,
+                MR.strings.ext_untrusted to extensions.untrusted,
                 MR.strings.migrationConfigScreen_availableHeader to extensions.available,
             ).mapNotNull { (title, list) ->
                 val matches = list.filter {
@@ -115,7 +120,19 @@ internal fun AnimeExtensionsContent(
         } else {
             LazyColumn {
                 groups.forEach { (title, extensions) ->
-                    item { ListGroupHeader(stringResource(title), count = extensions.size) }
+                    item {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            ListGroupHeader(stringResource(title), count = extensions.size, modifier = Modifier.weight(1f))
+                            if (title == MR.strings.ext_updates_pending) {
+                                val pending = extensions.filterNot { it.pkgName in state.installs }
+                                TextButton(
+                                    modifier = Modifier.padding(end = 8.dp),
+                                    enabled = pending.isNotEmpty(),
+                                    onClick = { pending.forEach(onInstall) },
+                                ) { Text(stringResource(MR.strings.ext_update_all)) }
+                            }
+                        }
+                    }
                     items(extensions) { extension ->
                         ExtensionItem(
                             extension = extension,
@@ -180,6 +197,7 @@ private fun ExtensionItem(
     onTrust: (AnimeExtension.Untrusted) -> Unit,
     onUninstall: () -> Unit,
 ) {
+    val context = LocalContext.current
     val language = LocaleHelper.getSourceDisplayName(extension.lang, LocalContext.current)
     val store = when (extension) {
         is AnimeExtension.Installed -> extension.store
@@ -209,7 +227,11 @@ private fun ExtensionItem(
                     listOfNotNull(language.takeIf(String::isNotEmpty), extension.versionName, store?.label)
                         .joinToString(" · "),
                 )
-                if (extension.isNsfw) Text(stringResource(MR.strings.ext_nsfw_short), color = MaterialTheme.colorScheme.error)
+                if (extension.isNsfw) {
+                    Badge(containerColor = MaterialTheme.colorScheme.errorContainer) {
+                        Text(stringResource(MR.strings.ext_nsfw_short), color = MaterialTheme.colorScheme.onErrorContainer)
+                    }
+                }
                 if (extension is AnimeExtension.Installed && extension.isObsolete) {
                     Text(stringResource(MR.strings.ext_obsolete), color = MaterialTheme.colorScheme.error)
                 }
@@ -243,6 +265,14 @@ private fun ExtensionItem(
                                 modifier = Modifier.testTag("anime_extension_update"),
                                 onClick = onInstall,
                             ) { Text(stringResource(MR.strings.ext_update)) }
+                        }
+                    }
+                    if (extension is AnimeExtension.Installed && !extension.hasUpdate) {
+                        IconButton(onClick = {
+                            val uri = Uri.fromParts("package", extension.pkgName, null)
+                            context.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
+                        }) {
+                            Icon(Icons.Outlined.Settings, stringResource(MR.strings.action_settings))
                         }
                     }
                     if (extension !is AnimeExtension.Available) {

@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,6 +44,9 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
+import eu.kanade.presentation.anime.library.columns
+import eu.kanade.presentation.library.components.CommonMangaItemDefaults
+import eu.kanade.tachiyomi.anime.preferences.AnimeLibraryPreferences
 import eu.kanade.tachiyomi.anime.ui.browse.AnimeListing
 import eu.kanade.tachiyomi.anime.ui.browse.BrowseAnimeSourceScreenModel
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
@@ -50,6 +54,7 @@ import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.anime.data.source.NoResultsException
 import tachiyomi.anime.domain.anime.model.Anime
 import tachiyomi.anime.domain.category.model.Category
+import tachiyomi.anime.domain.library.model.LibraryDisplayMode
 import tachiyomi.anime.domain.source.interactor.GetRemoteManga
 import tachiyomi.anime.domain.source.model.SavedSearch
 import tachiyomi.i18n.MR
@@ -57,7 +62,10 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.plus
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 @Composable
 internal fun AnimeListingChips(
@@ -126,6 +134,10 @@ internal fun AnimeResultsGrid(
     onLongClick: (Anime) -> Unit,
     onReset: () -> Unit,
 ) {
+    val prefs = remember { Injekt.get<AnimeLibraryPreferences>() }
+    val mode by prefs.displayMode().collectAsState()
+    val columns by prefs.columns().collectAsState()
+    val list = mode == LibraryDisplayMode.List
     val scroll = rememberLazyGridState()
     LaunchedEffect(state.listing) { scroll.scrollToItem(0) }
     val loading = results.loadState
@@ -153,16 +165,21 @@ internal fun AnimeResultsGrid(
         return
     }
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(128.dp),
+        columns = when {
+            list -> GridCells.Fixed(1)
+            columns > 0 -> GridCells.Fixed(columns)
+            else -> GridCells.Adaptive(128.dp)
+        },
         state = scroll,
-        contentPadding = contentPadding + PaddingValues(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = contentPadding + PaddingValues(if (list) 0.dp else 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(CommonMangaItemDefaults.GridHorizontalSpacer),
+        verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else CommonMangaItemDefaults.GridVerticalSpacer),
     ) {
         items(results.itemCount, key = results.itemKey { it.id }) { index ->
             val anime = results[index] ?: return@items
             AnimeCoverTile(
                 anime = anime,
+                mode = mode,
                 source = source,
                 isSelected = state.selection?.containsKey(anime.id) == true,
                 inLibrary = state.isFavorite(anime),

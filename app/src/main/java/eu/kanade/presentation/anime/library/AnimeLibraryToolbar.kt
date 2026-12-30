@@ -1,26 +1,32 @@
 package eu.kanade.presentation.anime.library
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import eu.kanade.presentation.anime.components.AnimeAction
+import eu.kanade.presentation.anime.components.AnimeBottomActions
 import eu.kanade.presentation.anime.components.AnimeSearchBar
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarTitle
@@ -60,23 +66,7 @@ internal fun AnimeLibraryToolbar(
             onQueryChange = onSearch,
             onSearch = onGlobalSearch,
         ) {
-            if (state.query == null) {
-                if (onEditCategories != null) {
-                    AnimeAction(
-                        Icons.Outlined.Category,
-                        stringResource(MR.strings.action_edit_categories),
-                        "anime.library.categories",
-                        onClick = onEditCategories,
-                    )
-                }
-                AnimeAction(
-                    Icons.Outlined.Refresh,
-                    stringResource(MR.strings.action_update_library),
-                    "anime.library.refresh",
-                    enabled = !refreshing,
-                    onClick = onRefresh,
-                )
-            } else if (state.query.isNotBlank()) {
+            if (!state.query.isNullOrBlank()) {
                 AnimeAction(Icons.Outlined.Public, stringResource(MR.strings.action_global_search), "anime.library.globalSearch") {
                     onGlobalSearch(state.query)
                 }
@@ -88,6 +78,39 @@ internal fun AnimeLibraryToolbar(
                 tint = if (state.options.filtered) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                 onClick = onSettings,
             )
+            if (state.query == null) {
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    AnimeAction(
+                        Icons.Outlined.MoreVert,
+                        stringResource(MR.strings.action_menu_overflow_description),
+                        "anime.library.more",
+                    ) { menu = true }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(MR.strings.action_update_library)) },
+                            leadingIcon = { Icon(Icons.Outlined.Refresh, stringResource(MR.strings.action_update_library)) },
+                            modifier = Modifier.testTag("anime.library.refresh"),
+                            enabled = !refreshing,
+                            onClick = {
+                                menu = false
+                                onRefresh()
+                            },
+                        )
+                        if (onEditCategories != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(MR.strings.action_edit_categories)) },
+                                leadingIcon = { Icon(Icons.Outlined.Category, stringResource(MR.strings.action_edit_categories)) },
+                                modifier = Modifier.testTag("anime.library.categories"),
+                                onClick = {
+                                    menu = false
+                                    onEditCategories()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -99,36 +122,34 @@ internal fun AnimeSelectionBar(
     onDownload: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    BottomAppBar(modifier = Modifier.testTag("anime.library.selection")) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            AnimeAction(
-                Icons.Outlined.Category,
-                stringResource(MR.strings.action_move_category),
-                "anime.library.selection.categories",
-                onClick = onCategory,
-            )
-            AnimeAction(
-                Icons.Outlined.Visibility,
-                stringResource(AYMR.strings.action_mark_as_seen),
-                "anime.library.selection.seen",
-            ) { onMarkSeen(true) }
-            AnimeAction(
-                Icons.Outlined.VisibilityOff,
-                stringResource(AYMR.strings.action_mark_as_unseen),
-                "anime.library.selection.unseen",
-            ) { onMarkSeen(false) }
-            AnimeAction(
-                Icons.Outlined.Download,
-                stringResource(AYMR.strings.action_download_unseen),
-                "anime.library.selection.download",
-                onClick = onDownload,
-            )
-            AnimeAction(
-                Icons.Outlined.DeleteOutline,
-                stringResource(MR.strings.remove_from_library),
-                "anime.library.selection.remove",
-                onClick = onRemove,
-            )
-        }
+    AnimeBottomActions(Modifier.testTag("anime.library.selection")) {
+        AnimeAction(
+            Icons.Outlined.Category,
+            stringResource(MR.strings.action_move_category),
+            "anime.library.selection.categories",
+            onClick = onCategory,
+        )
+        AnimeAction(
+            Icons.Outlined.Visibility,
+            stringResource(AYMR.strings.action_mark_as_seen),
+            "anime.library.selection.seen",
+        ) { onMarkSeen(true) }
+        AnimeAction(
+            Icons.Outlined.VisibilityOff,
+            stringResource(AYMR.strings.action_mark_as_unseen),
+            "anime.library.selection.unseen",
+        ) { onMarkSeen(false) }
+        AnimeAction(
+            Icons.Outlined.Download,
+            stringResource(AYMR.strings.action_download_unseen),
+            "anime.library.selection.download",
+            onClick = onDownload,
+        )
+        AnimeAction(
+            Icons.Outlined.DeleteOutline,
+            stringResource(MR.strings.remove_from_library),
+            "anime.library.selection.remove",
+            onClick = onRemove,
+        )
     }
 }

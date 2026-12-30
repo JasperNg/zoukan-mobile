@@ -1,6 +1,7 @@
 package eu.kanade.presentation.anime.detail
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -22,7 +24,6 @@ import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -133,8 +134,8 @@ internal fun AnimeTrackingSheet(
         }
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             if (searching == null) {
                 if (state.accounts.isEmpty()) {
@@ -158,7 +159,6 @@ internal fun AnimeTrackingSheet(
                         },
                         onRemove = { removing = track },
                     )
-                    HorizontalDivider()
                 }
                 items(tracks.filter { track -> state.accounts.none { it.id == track.trackerId } }) { track ->
                     TrackerRow(null, track, !state.busy, onSettings) { removing = track }
@@ -223,11 +223,15 @@ private fun TrackerRow(
 ) {
     val tag = "anime.tracking.account.${tracker?.id ?: track?.trackerId}"
     Row(
-        modifier = Modifier.fillMaxWidth().testTag(tag).clickable(enabled = enabled, onClick = onSearch).padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().testTag(tag)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(enabled = enabled, onClick = onSearch)
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (tracker != null) Image(painterResource(tracker.getLogo()), null, Modifier.size(36.dp))
+        if (tracker != null) Image(painterResource(tracker.getLogo()), null, Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)))
         Column(Modifier.weight(1f)) {
             Text(tracker?.name ?: stringResource(MR.strings.login), style = MaterialTheme.typography.titleMedium)
             if (track != null) {
@@ -238,6 +242,12 @@ private fun TrackerRow(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
+                if (track.totalEpisodes > 0) {
+                    LinearProgressIndicator(
+                        progress = { (track.lastEpisodeSeen / track.totalEpisodes).toFloat().coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                }
             }
         }
         if (track == null) {

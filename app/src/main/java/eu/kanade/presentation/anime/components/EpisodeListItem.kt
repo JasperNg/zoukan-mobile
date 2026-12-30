@@ -1,19 +1,23 @@
 package eu.kanade.presentation.anime.components
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.FilledTonalIconButton
@@ -29,25 +33,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.manga.components.ChapterDownloadIndicator
+import eu.kanade.presentation.manga.components.swipeAction
+import eu.kanade.presentation.manga.components.swipeActionThreshold
 import eu.kanade.tachiyomi.anime.data.download.model.AnimeDownload
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import eu.kanade.tachiyomi.util.lang.toRelativeString
+import me.saket.swipe.SwipeableActionsBox
 import tachiyomi.anime.domain.episode.model.Episode
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
+import tachiyomi.presentation.core.components.material.SECONDARY_ALPHA
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.selectedBackground
 import tachiyomi.source.local.entries.anime.LocalAnimeSource
 
 @Composable
@@ -59,6 +70,9 @@ fun EpisodeListItem(
     showSummary: Boolean,
     downloaded: Boolean,
     queued: AnimeDownload?,
+    selected: Boolean,
+    selecting: Boolean,
+    onSelect: () -> Unit,
     onPlay: () -> Unit,
     onToggleSeen: () -> Unit,
     onToggleBookmark: () -> Unit,
@@ -73,80 +87,113 @@ fun EpisodeListItem(
     } else {
         episode.name
     }
-    Column(
-        modifier = modifier.fillMaxWidth().testTag(tag)
-            .clickable(role = Role.Button, onClick = onPlay)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+    val seenAction = swipeAction(
+        onSwipe = onToggleSeen,
+        icon = if (episode.seen) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+        background = colors.primaryContainer,
+        isUndo = episode.seen,
+    )
+    val bookmarkAction = swipeAction(
+        onSwipe = onToggleBookmark,
+        icon = if (episode.bookmark) Icons.Outlined.BookmarkRemove else Icons.Outlined.BookmarkAdd,
+        background = colors.primaryContainer,
+        isUndo = episode.bookmark,
+    )
+    SwipeableActionsBox(
+        modifier = modifier.clipToBounds(),
+        startActions = if (selecting) emptyList() else listOf(seenAction),
+        endActions = if (selecting) emptyList() else listOf(bookmarkAction),
+        swipeThreshold = swipeActionThreshold,
+        backgroundUntilSwipeThreshold = colors.surfaceContainerLowest,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth().testTag(tag).selectedBackground(selected)
+                .semantics { this.selected = selected }
+                .combinedClickable(role = Role.Button, onClick = if (selecting) onSelect else onPlay, onLongClick = onSelect)
+                .padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 4.dp),
         ) {
-            if (showPreview && !episode.previewUrl.isNullOrBlank()) {
-                AnimeThumbnail(
-                    episode.previewUrl,
-                    sourceId,
-                    Modifier.width(96.dp).aspectRatio(16f / 9).clip(MaterialTheme.shapes.small),
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (showPreview && !episode.previewUrl.isNullOrBlank()) {
+                    AnimeThumbnail(
+                        episode.previewUrl,
+                        sourceId,
+                        Modifier.width(96.dp).aspectRatio(16f / 9).clip(MaterialTheme.shapes.small),
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (!episode.seen) Icon(Icons.Filled.Circle, null, Modifier.size(8.dp), tint = colors.primary)
+                        if (episode.bookmark) Icon(Icons.Filled.Bookmark, null, Modifier.size(16.dp), tint = colors.primary)
+                        if (episode.fillermark) Icon(Icons.AutoMirrored.Filled.Label, null, Modifier.size(16.dp), tint = colors.tertiary)
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurface.copy(alpha = if (episode.seen) DISABLED_ALPHA else 1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    val context = LocalContext.current
+                    val info = listOfNotNull(
+                        episode.dateUpload.takeIf { it > 0 }?.toLocalDate()?.toRelativeString(context),
+                        episode.scanlator?.takeIf { it.isNotBlank() },
+                    ).joinToString(" · ")
+                    if (info.isNotBlank()) {
+                        Text(
+                            info,
+                            color = colors.onSurface.copy(alpha = if (episode.seen) DISABLED_ALPHA else SECONDARY_ALPHA),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    PlaybackProgress(episode.lastSecondSeen, episode.totalSeconds, episode.seen)
+                }
+                if (!selecting) AnimePlayButton("$tag.play", onPlay)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (showSummary && !episode.summary.isNullOrBlank()) {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (episode.seen) FontWeight.Normal else FontWeight.SemiBold,
-                    color = if (episode.seen) colors.onSurfaceVariant else colors.onSurface,
+                    text = episode.summary.orEmpty(),
+                    modifier = Modifier.padding(top = 8.dp),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
                 )
-                val context = LocalContext.current
-                val info = listOfNotNull(
-                    episode.dateUpload.takeIf { it > 0 }?.toLocalDate()?.toRelativeString(context),
-                    episode.scanlator?.takeIf { it.isNotBlank() },
-                ).joinToString(" · ")
-                if (info.isNotBlank()) {
-                    Text(info, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                }
-                PlaybackProgress(episode.lastSecondSeen, episode.totalSeconds, episode.seen)
             }
-            AnimePlayButton("$tag.play", onPlay)
-        }
-        if (showSummary && !episode.summary.isNullOrBlank()) {
-            Text(
-                text = episode.summary.orEmpty(),
-                modifier = Modifier.padding(top = 8.dp),
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End,
-        ) {
-            EpisodeSeenButton(episode.seen, "$tag.seen", onToggleSeen)
-            AnimeAction(
-                icon = if (episode.bookmark) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                description = stringResource(
-                    if (episode.bookmark) AYMR.strings.action_remove_bookmark_episode else AYMR.strings.action_bookmark_episode,
-                ),
-                tag = "$tag.bookmark",
-                tint = if (episode.bookmark) colors.primary else colors.onSurfaceVariant,
-                onClick = onToggleBookmark,
-            )
-            AnimeAction(
-                icon = if (episode.fillermark) Icons.AutoMirrored.Filled.Label else Icons.AutoMirrored.Outlined.Label,
-                description = stringResource(
-                    if (episode.fillermark) AYMR.strings.action_remove_fillermark_episode else AYMR.strings.action_fillermark_episode,
-                ),
-                tag = "$tag.filler",
-                tint = if (episode.fillermark) colors.tertiary else colors.onSurfaceVariant,
-                onClick = onToggleFiller,
-            )
-            if (sourceId != LocalAnimeSource.ID) {
-                AnimeDownloadButton(downloaded, queued, "$tag.download", onDownload)
+            if (!selecting) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    EpisodeSeenButton(episode.seen, "$tag.seen", onToggleSeen)
+                    AnimeAction(
+                        icon = if (episode.bookmark) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                        description = stringResource(
+                            if (episode.bookmark) AYMR.strings.action_remove_bookmark_episode else AYMR.strings.action_bookmark_episode,
+                        ),
+                        tag = "$tag.bookmark",
+                        tint = if (episode.bookmark) colors.primary else colors.onSurfaceVariant,
+                        onClick = onToggleBookmark,
+                    )
+                    AnimeAction(
+                        icon = if (episode.fillermark) Icons.AutoMirrored.Filled.Label else Icons.AutoMirrored.Outlined.Label,
+                        description = stringResource(
+                            if (episode.fillermark) AYMR.strings.action_remove_fillermark_episode else AYMR.strings.action_fillermark_episode,
+                        ),
+                        tag = "$tag.filler",
+                        tint = if (episode.fillermark) colors.tertiary else colors.onSurfaceVariant,
+                        onClick = onToggleFiller,
+                    )
+                    if (sourceId != LocalAnimeSource.ID) {
+                        AnimeDownloadButton(downloaded, queued, "$tag.download", onDownload)
+                    }
+                }
             }
         }
     }

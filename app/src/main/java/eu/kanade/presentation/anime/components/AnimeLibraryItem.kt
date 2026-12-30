@@ -1,39 +1,52 @@
 package eu.kanade.presentation.anime.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
+import eu.kanade.presentation.library.components.GRID_SELECTED_COVER_ALPHA
+import eu.kanade.presentation.library.components.LanguageBadge
+import eu.kanade.tachiyomi.anime.extension.AnimeExtensionManager
 import tachiyomi.anime.domain.anime.model.Anime
 import tachiyomi.anime.domain.library.model.LibraryDisplayMode
 import tachiyomi.i18n.MR
@@ -41,6 +54,10 @@ import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.Badge
 import tachiyomi.presentation.core.components.BadgeGroup
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.selectedBackground
+import tachiyomi.source.local.entries.anime.LocalAnimeSource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 data class AnimeBadges(
     val unseen: Long = 0,
@@ -49,8 +66,101 @@ data class AnimeBadges(
     val source: String = "",
 )
 
+/** Manga's cover composables resolve manga cache keys. Keep the anime loader in this shared frame. */
 @Composable
-fun AnimeLibraryGridItem(
+internal fun AnimeEntry(
+    title: String,
+    mode: LibraryDisplayMode,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    titleMaxLines: Int = 2,
+    resume: (@Composable (Boolean) -> Unit)? = null,
+    badge: @Composable () -> Unit = {},
+    cover: @Composable (Modifier) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val base = modifier.fillMaxWidth().semantics {
+        this.selected = selected
+        if (mode == LibraryDisplayMode.CoverOnlyGrid) text = AnnotatedString(title)
+    }
+    if (mode == LibraryDisplayMode.List) {
+        Row(
+            modifier = base.selectedBackground(selected).height(56.dp)
+                .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            cover(Modifier.size(40.dp).clip(MaterialTheme.shapes.extraSmall))
+            Text(
+                title,
+                Modifier.padding(horizontal = 16.dp).weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            badge()
+            if (resume != null) Box(Modifier.padding(start = 8.dp)) { resume(true) }
+        }
+        return
+    }
+    val compact = mode == LibraryDisplayMode.CompactGrid
+    Column(
+        modifier = base.clip(MaterialTheme.shapes.small)
+            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
+            .background(if (selected) colors.secondary else Color.Transparent)
+            .padding(4.dp),
+    ) {
+        Box(
+            Modifier.fillMaxWidth()
+                .aspectRatio(if (mode == LibraryDisplayMode.ComfortableGridPanorama) 3f / 2 else 2f / 3)
+                .clip(MaterialTheme.shapes.extraSmall),
+        ) {
+            cover(Modifier.fillMaxSize().alpha(if (selected) GRID_SELECTED_COVER_ALPHA else 1f))
+            if (compact) {
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.33f)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000)))),
+                )
+                Row(Modifier.align(Alignment.BottomStart), verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        title,
+                        modifier = Modifier.weight(1f).padding(8.dp),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            color = Color.White,
+                            shadow = Shadow(color = Color.Black, blurRadius = 4f),
+                        ),
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (resume != null) Box(Modifier.padding(end = 6.dp, bottom = 6.dp)) { resume(true) }
+                }
+            } else if (resume != null) {
+                Box(Modifier.align(Alignment.BottomEnd).padding(6.dp)) { resume(false) }
+            }
+            Box(Modifier.align(Alignment.TopStart).padding(4.dp)) { badge() }
+        }
+        if (!compact && mode != LibraryDisplayMode.CoverOnlyGrid) {
+            Text(
+                title,
+                modifier = Modifier.padding(4.dp),
+                minLines = 2,
+                maxLines = titleMaxLines,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (selected) colors.onSecondary else LocalContentColor.current,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun AnimeLibraryEntry(
     anime: Anime,
     badges: AnimeBadges,
     mode: LibraryDisplayMode,
@@ -58,154 +168,43 @@ fun AnimeLibraryGridItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onResume: (() -> Unit)?,
-    modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.small
-    val compact = mode == LibraryDisplayMode.CompactGrid
-    val coverOnly = mode == LibraryDisplayMode.CoverOnlyGrid
-    Column(
-        modifier = modifier.fillMaxWidth().clip(shape)
-            .then(if (selected) Modifier.border(3.dp, colors.primary, shape) else Modifier)
-            .libraryItem(anime, selected, onClick, onLongClick),
-    ) {
-        Box(
-            modifier = Modifier.fillMaxWidth()
-                .aspectRatio(if (mode == LibraryDisplayMode.ComfortableGridPanorama) 3f / 2 else 2f / 3)
-                .clip(shape),
-        ) {
-            AnimeCover(anime, Modifier.fillMaxSize())
-            if (compact) {
-                Box(
-                    Modifier.matchParentSize().background(
-                        Brush.verticalGradient(
-                            0.25f to Color.Transparent,
-                            0.72f to Color.Black.copy(alpha = 0.45f),
-                            1f to Color.Black.copy(alpha = 0.88f),
-                        ),
-                    ),
-                )
-            }
-            AnimeBadgeGroup(badges, Modifier.align(Alignment.TopStart).padding(4.dp))
-            if (badges.source.isNotBlank()) {
-                Text(
-                    text = badges.source,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 24.dp, end = 6.dp)
-                        .background(Color.Black.copy(alpha = 0.68f), MaterialTheme.shapes.extraSmall)
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                )
-            }
-            if (compact) {
-                Text(
-                    text = anime.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.BottomStart)
-                        .padding(start = 8.dp, end = if (onResume != null) 46.dp else 8.dp, bottom = 8.dp),
-                )
-            }
-            if (onResume != null) {
+    AnimeEntry(
+        title = anime.title,
+        mode = mode,
+        selected = selected,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = Modifier.testTag("anime.library.item.${anime.id}").semantics { contentDescription = anime.title },
+        badge = { AnimeBadgeGroup(anime.source, badges) },
+        resume = onResume?.let { play ->
+            { small ->
                 FilledIconButton(
-                    onClick = onResume,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
-                        .size(36.dp).testTag("anime.library.resume.${anime.id}"),
+                    modifier = Modifier.size(if (small) 28.dp else 32.dp).testTag("anime.library.resume.${anime.id}"),
+                    shape = MaterialTheme.shapes.small,
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                    onClick = play,
                 ) {
-                    Icon(Icons.Filled.PlayArrow, stringResource(MR.strings.action_resume))
-                }
-            }
-            if (selected) {
-                Box(Modifier.matchParentSize().background(colors.primary.copy(alpha = 0.36f)))
-                Icon(
-                    Icons.Filled.CheckCircle,
-                    contentDescription = null,
-                    tint = colors.onPrimaryContainer,
-                    modifier = Modifier.align(Alignment.Center)
-                        .background(colors.primaryContainer, MaterialTheme.shapes.extraLarge).size(36.dp),
-                )
-            }
-        }
-        if (!compact && !coverOnly) {
-            Text(
-                anime.title,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-            )
-        }
-    }
-}
-
-@Composable
-fun AnimeLibraryListItem(
-    anime: Anime,
-    badges: AnimeBadges,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onResume: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier.fillMaxWidth()
-            .background(if (selected) colors.secondaryContainer else Color.Transparent)
-            .libraryItem(anime, selected, onClick, onLongClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        AnimeCover(anime, Modifier.width(48.dp).aspectRatio(2f / 3).clip(MaterialTheme.shapes.extraSmall))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = anime.title,
-                maxLines = 2,
-                style = MaterialTheme.typography.titleSmall,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                AnimeBadgeGroup(badges)
-                if (badges.source.isNotBlank()) {
-                    Text(
-                        badges.source,
-                        maxLines = 1,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.onSurfaceVariant,
-                        overflow = TextOverflow.Ellipsis,
+                    Icon(
+                        Icons.Filled.PlayArrow,
+                        stringResource(if (mode == LibraryDisplayMode.List) AYMR.strings.action_play else MR.strings.action_resume),
+                        Modifier.size(if (small) 16.dp else 20.dp),
                     )
                 }
             }
-        }
-        if (selected) {
-            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = colors.primary)
-        } else if (onResume != null) {
-            AnimePlayButton("anime.library.resume.${anime.id}", onResume)
-        }
-    }
+        },
+    ) { AnimeCover(anime, it) }
 }
 
-private fun Modifier.libraryItem(anime: Anime, checked: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) =
-    testTag("anime.library.item.${anime.id}")
-        .semantics {
-            selected = checked
-            contentDescription = anime.title
-        }
-        .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
-
 @Composable
-private fun AnimeBadgeGroup(badges: AnimeBadges, modifier: Modifier = Modifier) {
+private fun AnimeBadgeGroup(sourceId: Long, badges: AnimeBadges) {
     val colors = MaterialTheme.colorScheme
     val unseen = stringResource(AYMR.strings.action_filter_unseen)
     val downloaded = stringResource(MR.strings.label_downloaded)
-    BadgeGroup(modifier) {
+    BadgeGroup {
         if (badges.downloaded > 0) {
             Badge(
                 text = badges.downloaded.toString(),
@@ -222,8 +221,23 @@ private fun AnimeBadgeGroup(badges: AnimeBadges, modifier: Modifier = Modifier) 
                 textColor = colors.onPrimary,
             )
         }
-        if (badges.language.isNotBlank()) {
-            Badge(text = badges.language.uppercase(), color = colors.surface, textColor = colors.onSurface)
+        val local = sourceId == LocalAnimeSource.ID
+        LanguageBadge(local, badges.language)
+        if (badges.source.isNotBlank()) {
+            val icon = remember(sourceId) {
+                Injekt.get<AnimeExtensionManager>().getAppIconForSource(sourceId)?.toBitmap(48, 48)?.asImageBitmap()
+            }
+            val modifier = Modifier.semantics { contentDescription = badges.source }
+            if (icon != null) {
+                Badge(imageBitmap = icon, modifier = modifier.scale(1.3f).height(18.dp))
+            } else {
+                Badge(
+                    imageVector = if (local) Icons.Outlined.Folder else Icons.Outlined.VideoLibrary,
+                    modifier = modifier,
+                    color = colors.tertiary,
+                    iconColor = colors.onTertiary,
+                )
+            }
         }
     }
 }

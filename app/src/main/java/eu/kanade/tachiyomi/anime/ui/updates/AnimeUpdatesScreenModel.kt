@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.anime.data.download.model.AnimeDownload
 import eu.kanade.tachiyomi.anime.preferences.AnimeLibraryPreferences
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeStateScreenModel
 import eu.kanade.tachiyomi.anime.ui.detail.EpisodeActions
+import eu.kanade.tachiyomi.anime.ui.detail.EpisodeBatchAction
 import exh.source.MERGED_SOURCE_ID
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onEmpty
@@ -79,6 +80,10 @@ internal class AnimeUpdatesScreenModel(
         mutableState.update {
             it.copy(expanded = if (key in it.expanded) it.expanded - key else it.expanded + key)
         }
+    }
+
+    fun applySelection(ids: Set<Long>, action: EpisodeBatchAction) = launchAction {
+        if (!actions.applySelection(ids, action)) notifyUser(MR.strings.update_check_notification_download_error)
     }
 
     fun toggleSeen(id: Long) = launchAction { actions.toggleSeen(id) }

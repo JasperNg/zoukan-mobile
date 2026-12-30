@@ -125,6 +125,7 @@ data class AnimeScreen(val animeId: Long, val fromSource: Boolean = false) : Scr
                 onSearch = search,
                 onPlay = { id -> context.startActivity(AnimeRoutes.createPlayerIntent(context, animeId, id)) },
                 onToggleSeen = model::toggleSeen,
+                onBatch = model::applySelection,
                 onToggleBookmark = model::toggleBookmark,
                 onToggleFiller = model::toggleFiller,
                 onDownload = model::download,

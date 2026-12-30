@@ -9,9 +9,13 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.triStateToggleable
+import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -30,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,9 +43,9 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -61,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarTitle
+import kotlinx.coroutines.launch
 import tachiyomi.anime.domain.category.model.Category
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
@@ -161,27 +167,45 @@ internal fun rememberAnimeSheetState(canDismiss: () -> Boolean = { true }) = rem
 
 @Composable
 internal fun AnimeSettingsSheet(tag: String, onDismiss: () -> Unit, content: @Composable (Int) -> Unit) {
-    var page by rememberSaveable { mutableIntStateOf(0) }
+    val pager = rememberPagerState { 3 }
+    val scope = rememberCoroutineScope()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberAnimeSheetState(),
         modifier = Modifier.testTag(tag),
     ) {
-        PrimaryTabRow(selectedTabIndex = page) {
+        PrimaryTabRow(selectedTabIndex = pager.currentPage) {
             listOf(MR.strings.action_filter, MR.strings.action_sort, MR.strings.action_display).forEachIndexed { i, id ->
                 Tab(
-                    selected = i == page,
-                    onClick = { page = i },
+                    selected = i == pager.currentPage,
+                    onClick = { scope.launch { pager.animateScrollToPage(i) } },
                     text = { Text(stringResource(id)) },
                     modifier = Modifier.testTag("$tag.tab.$i"),
                 )
             }
         }
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
-        ) {
-            content(page)
+        HorizontalPager(state = pager, verticalAlignment = Alignment.Top) { page ->
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+            ) {
+                content(page)
+            }
         }
+    }
+}
+
+@Composable
+internal fun AnimeBottomActions(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large.copy(bottomStart = ZeroCornerSize, bottomEnd = ZeroCornerSize),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            content = content,
+        )
     }
 }
 

@@ -2,23 +2,18 @@ package eu.kanade.presentation.anime.browse
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
@@ -31,21 +26,18 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.request.ImageRequest
+import eu.kanade.presentation.anime.components.AnimeEntry
 import eu.kanade.presentation.browse.components.InLibraryBadge
+import eu.kanade.presentation.library.components.CommonMangaItemDefaults
 import eu.kanade.presentation.util.rememberResourceBitmapPainter
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.anime.data.cache.AnimeCoverCache
@@ -56,6 +48,7 @@ import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tachiyomi.anime.domain.anime.model.Anime
+import tachiyomi.anime.domain.library.model.LibraryDisplayMode
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
@@ -70,6 +63,8 @@ internal fun AnimeCoverTile(
     onLongClick: (() -> Unit)? = null,
     inLibrary: Boolean = anime.favorite,
     isSelected: Boolean = false,
+    mode: LibraryDisplayMode = LibraryDisplayMode.CompactGrid,
+    titleMaxLines: Int = 2,
 ) {
     val context = LocalContext.current
     val cover by produceState<ImageRequest?>(
@@ -106,48 +101,27 @@ internal fun AnimeCoverTile(
             request.data(url).build()
         }
     }
-    Box(
-        modifier = modifier
-            .testTag("anime_cover_item")
-            .aspectRatio(0.7f)
-            .clip(MaterialTheme.shapes.small)
-            .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
-            .semantics { selected = isSelected }
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-    ) {
+    AnimeEntry(
+        title = anime.title,
+        mode = mode,
+        titleMaxLines = titleMaxLines,
+        selected = isSelected,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = modifier.testTag("anime_cover_item"),
+        badge = { InLibraryBadge(inLibrary) },
+    ) { frame ->
         if (cover != null) {
-            val alpha = when {
-                isSelected -> 0.4f
-                inLibrary -> 0.7f
-                else -> 1f
-            }
             AsyncImage(
                 model = cover,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().alpha(alpha),
+                modifier = frame.alpha(if (inLibrary) CommonMangaItemDefaults.BrowseFavoriteCoverAlpha else 1f),
                 error = rememberResourceBitmapPainter(R.drawable.cover_error),
             )
+        } else {
+            Box(frame.background(MaterialTheme.colorScheme.surfaceContainerHigh))
         }
-        Box(Modifier.padding(4.dp)) { InLibraryBadge(inLibrary) }
-        if (isSelected) {
-            Icon(
-                Icons.Filled.CheckCircle,
-                null,
-                Modifier.align(Alignment.Center).size(36.dp),
-                tint = MaterialTheme.colorScheme.onPrimary,
-            )
-        }
-        Text(
-            anime.title,
-            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
-                .padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 8.dp),
-            color = Color.White,
-            style = MaterialTheme.typography.titleSmall,
-            overflow = TextOverflow.Ellipsis,
-            maxLines = 2,
-        )
     }
 }
 
@@ -170,7 +144,7 @@ internal fun AnimePreviewRow(
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     actions()
-                    if (source != null) Icon(Icons.AutoMirrored.Outlined.ArrowForward, null)
+                    if (source != null) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null)
                 }
             },
         )
@@ -194,11 +168,18 @@ internal fun AnimePreviewRow(
                 style = MaterialTheme.typography.bodyMedium,
             )
             else -> LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(CommonMangaItemDefaults.GridHorizontalSpacer),
             ) {
                 items(preview.entries, key = { it.id }) { anime ->
-                    AnimeCoverTile(anime, source, onClick = { onAnime(anime) }, modifier = Modifier.width(122.dp))
+                    AnimeCoverTile(
+                        anime = anime,
+                        source = source,
+                        onClick = { onAnime(anime) },
+                        modifier = Modifier.width(96.dp),
+                        mode = LibraryDisplayMode.ComfortableGrid,
+                        titleMaxLines = 3,
+                    )
                 }
             }
         }

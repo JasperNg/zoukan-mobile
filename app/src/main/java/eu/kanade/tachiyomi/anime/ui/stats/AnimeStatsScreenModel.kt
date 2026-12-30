@@ -37,6 +37,7 @@ class AnimeStatsScreenModel(
             val seen: Long,
             val trackedTitles: Int,
             val trackerCounts: Map<Long, Int>,
+            val meanScore: Double? = null,
         ) : State
     }
 
@@ -62,7 +63,11 @@ class AnimeStatsScreenModel(
         fun summarize(library: List<LibraryManga>, tracks: Map<Long, List<Track>>, duration: Long): State.Stats {
             val entries = library.distinctBy { it.id }
             val tracked = entries.mapNotNull { entry -> tracks[entry.id]?.takeIf { it.isNotEmpty() } }
+            val scores = tracked.mapNotNull { rows ->
+                rows.distinctBy { it.trackerId }.map { it.score }.filter { it > 0 }.average().takeIf { it.isFinite() }
+            }
             return State.Stats(
+                meanScore = scores.average().takeIf { it.isFinite() },
                 titles = entries.size,
                 completed = entries.count {
                     it.manga.status == SAnime.COMPLETED.toLong() && it.totalChapters > 0 && it.readCount >= it.totalChapters
