@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import logcat.LogPriority
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
@@ -23,10 +24,25 @@ import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import tachiyomi.domain.track.model.Track as DomainTrack
 
+interface TrackerAuthInterceptor : Interceptor {
+    fun reloadAuth()
+
+    // A refresh must never commit between a preference write and reloading that same account.
+    fun restoreAuth(write: () -> Unit) = synchronized(this) {
+        try {
+            write()
+        } finally {
+            reloadAuth()
+        }
+    }
+}
+
 abstract class BaseTracker(
     override val id: Long,
     override val name: String,
 ) : Tracker {
+
+    internal open val interceptor: TrackerAuthInterceptor? get() = null
 
     val trackPreferences: TrackPreferences by injectLazy()
     val networkService: NetworkHelper by injectLazy()

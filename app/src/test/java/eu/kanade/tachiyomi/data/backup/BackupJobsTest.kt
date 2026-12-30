@@ -17,7 +17,7 @@ class BackupJobsTest {
     fun `all six actions carry their scope and options through WorkManager Data`() {
         val uri = "content://documents/backup"
         BackupScope.entries.forEach { scope ->
-            val options = BackupOptions(history = false, animeExtensions = true)
+            val options = BackupOptions(history = false, animeExtensions = true, privateSettings = true, trackerTokens = true)
             val input = BackupCreateJob.manualInput(uri, options, scope)
             BackupCreateJob.scopeOf(input) shouldBe scope
             input.getString("location_uri") shouldBe uri
@@ -25,12 +25,31 @@ class BackupJobsTest {
             BackupOptions.fromBooleanArray(input.getBooleanArray("options")!!) shouldBe options.forScope(scope)
         }
         RestoreScope.entries.forEach { scope ->
-            val options = RestoreOptions(categories = false, customButtons = false)
+            val options = RestoreOptions(categories = false, customButtons = false, trackerTokens = true)
             val input = BackupRestoreJob.restoreInput(uri, options, false, scope)
             BackupRestoreJob.scopeOf(input) shouldBe scope
             input.getString("location_uri") shouldBe uri
             input.getBoolean("sync", true) shouldBe false
             RestoreOptions.fromBooleanArray(input.getBooleanArray("options")!!) shouldBe options.forScope(scope)
+        }
+    }
+
+    @Test
+    fun `tracker tokens require an explicit manual selection and remain separate from unified settings`() {
+        val forced = BackupOptions(privateSettings = true, trackerTokens = true)
+        for (scope in BackupScope.entries) {
+            val automatic = forced.forScope(scope, automatic = true)
+            automatic.trackerTokens shouldBe false
+            automatic.privateSettings shouldBe false
+            val entries = BackupOptions.settingsOptions(scope).filter { it.getter == BackupOptions::trackerTokens }
+            entries.size shouldBe if (scope == BackupScope.UNIFIED) 0 else 1
+            entries.forEach {
+                val initial = BackupOptions().forScope(scope)
+                it.getter(initial) shouldBe false
+                val selected = it.setter(initial, true)
+                it.getter(selected) shouldBe true
+                it.setter(selected, false) shouldBe initial
+            }
         }
     }
 

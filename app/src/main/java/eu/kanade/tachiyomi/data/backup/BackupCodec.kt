@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.backup
 import eu.kanade.tachiyomi.data.backup.create.BackupScope
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
+import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
 import eu.kanade.tachiyomi.data.backup.models.LegacyBackup
 import eu.kanade.tachiyomi.data.backup.restore.RestoreScope
 import kotlinx.serialization.Required
@@ -15,13 +16,25 @@ import kotlinx.serialization.protobuf.ProtoNumber
 /** The in-memory model has separate search/feed lists, irrespective of the archive's dialect. */
 class BackupCodec(private val parser: ProtoBuf = ProtoBuf) {
 
-    fun encode(backup: Backup, scope: BackupScope, legacy: Boolean = false): ByteArray {
+    fun encode(
+        backup: Backup,
+        scope: BackupScope,
+        legacy: Boolean = false,
+        trackerTokens: Boolean = false,
+    ): ByteArray {
+        val credentials = if (trackerTokens && scope != BackupScope.UNIFIED) {
+            backup.scopedPreferences(RestoreScope.valueOf(scope.name))
+        } else {
+            Backup()
+        }
         val selected = when (scope) {
             BackupScope.UNIFIED -> backup.copy(
                 isLegacy = false,
                 backupExtensionStores = backup.backupExtensionStores.map(BackupExtensionStore::asRepository),
             )
             BackupScope.MANGA_ONLY -> Backup(
+                backupPreferences = credentials.backupPreferences,
+                backupSourcePreferences = credentials.backupSourcePreferences,
                 backupManga = backup.backupManga,
                 backupCategories = backup.backupCategories,
                 backupSources = backup.backupSources,
@@ -30,6 +43,7 @@ class BackupCodec(private val parser: ProtoBuf = ProtoBuf) {
                 backupFeeds = backup.backupFeeds,
             )
             BackupScope.ANIME_ONLY -> Backup(
+                backupPreferences = credentials.backupPreferences,
                 backupAnime = backup.backupAnime,
                 backupAnimeCategories = backup.backupAnimeCategories,
                 backupAnimeSources = backup.backupAnimeSources,
@@ -99,8 +113,14 @@ class BackupCodec(private val parser: ProtoBuf = ProtoBuf) {
             backupManga = fields.manga.decodeIf(manga),
             backupCategories = fields.categories.decodeIf(manga),
             backupSources = fields.sources.decodeIf(manga),
-            backupPreferences = fields.preferences.decodeIf(shared),
-            backupSourcePreferences = fields.sourcePreferences.decodeIf(shared),
+            backupPreferences = fields.preferences.decodePreferences(shared),
+            backupSourcePreferences = when (scope) {
+                RestoreScope.UNIFIED -> fields.sourcePreferences.decodeIf(true)
+                RestoreScope.ANIME_ONLY -> emptyList()
+                RestoreScope.MANGA_ONLY -> fields.sourcePreferences.decodePreferences<SourceSection>(strict = false)
+                    .filter { it.sourceKey in trackerSources }
+                    .map { BackupSourcePreferences(it.sourceKey, it.prefs.decodePreferences(strict = false)) }
+            },
             backupExtensionStores = (stores + fields.legacyRepos).decodeIf(manga),
             backupAnime = (if (legacy) fields.legacyAnime else fields.anime).decodeIf(anime),
             backupAnimeCategories = (if (legacy) fields.legacyCategories else fields.animeCategories).decodeIf(anime),
@@ -112,11 +132,34 @@ class BackupCodec(private val parser: ProtoBuf = ProtoBuf) {
             backupFeeds = fields.feeds.decodeIf(mangaSearches),
             backupAnimeSavedSearches = (if (anikku) fields.searches else fields.animeSearches).decodeIf(anime),
             backupAnimeFeeds = (if (anikku) fields.feeds else fields.animeFeeds).decodeIf(anime),
-        )
+        ).scopedPreferences(scope)
     }
+
+    // A foreign app can have unsupported preference types. Keep valid entries in a scoped import.
+    private inline fun <reified T> List<ByteArray>.decodePreferences(strict: Boolean): List<T> =
+        if (strict) {
+            decodeIf(true)
+        } else {
+            mapNotNull { bytes ->
+                try {
+                    parser.decodeFromByteArray<T>(bytes)
+                } catch (_: IllegalArgumentException) {
+                    null
+                } catch (_: IndexOutOfBoundsException) {
+                    // Truncated length-delimited strings can fail directly in ByteArrayInput.
+                    null
+                }
+            }
+        }
 
     private inline fun <reified T> List<ByteArray>.decodeIf(include: Boolean): List<T> =
         if (include) map { parser.decodeFromByteArray<T>(it) } else emptyList()
+
+    @Serializable
+    private class SourceSection(
+        @ProtoNumber(1) val sourceKey: String,
+        @ProtoNumber(2) val prefs: List<ByteArray> = emptyList(),
+    )
 
     @Serializable
     private class ModernMarker(@Required @ProtoNumber(500) val isLegacy: Boolean = false)

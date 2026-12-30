@@ -183,10 +183,11 @@ class BackupMergeTest {
         bytes: ByteArray,
         scope: RestoreScope = RestoreScope.UNIFIED,
         options: RestoreOptions = RestoreOptions(),
+        expectedTokens: List<BackupPreference> = emptyList(),
     ) {
         val selected = codec.decode(bytes, scope)
         if (scope != RestoreScope.UNIFIED) {
-            selected.backupPreferences.isEmpty() shouldBe true
+            selected.backupPreferences shouldBe expectedTokens
             selected.backupSourcePreferences.isEmpty() shouldBe true
         }
         BackupMerger(
@@ -302,7 +303,7 @@ class BackupMergeTest {
 
     @Test
     fun `Aniyomi dual archive in manga mode keeps anime entries categories sources and stores unreachable`() = runTest {
-        restore(aniyomi(), RestoreScope.MANGA_ONLY)
+        restore(aniyomi(), RestoreScope.MANGA_ONLY, expectedTokens = listOf(mdToken))
         manga.row(7, "/c").data.title shouldBe "Manga C"
         manga.categories.single().name shouldBe "Comics"
         manga.extensionStores.single().storeUrl shouldBe "https://books.example/repo.json"
@@ -316,7 +317,7 @@ class BackupMergeTest {
 
     @Test
     fun `same Aniyomi dual archive in anime mode keeps manga entries categories sources and stores unreachable`() = runTest {
-        restore(aniyomi(), RestoreScope.ANIME_ONLY)
+        restore(aniyomi(), RestoreScope.ANIME_ONLY, expectedTokens = listOf(simklToken))
         anime.row(7, "/z").data.title shouldBe "Anime Z"
         anime.categories.single().name shouldBe "TV"
         anime.extensionStores.single().storeUrl shouldBe "https://Anime.example/repo.json"
@@ -533,6 +534,9 @@ class BackupMergeTest {
         anime.sourceNames[7] shouldBe "Local TV source"
     }
 
+    private val mdToken = BackupPreference("__PRIVATE_track_token_60", StringPreferenceValue("manga"))
+    private val simklToken = BackupPreference("__PRIVATE_pref_mangasync_password_101", StringPreferenceValue("anime"))
+
     private fun aniyomi() = ProtoBuf.encodeToByteArray(
         Aniyomi(
             listOf(BackupManga(7, "/c", "Manga C", categories = listOf(1))),
@@ -544,6 +548,7 @@ class BackupMergeTest {
             listOf(BackupCategory("TV", 1)),
             listOf(BackupSource("Video", 7)),
             listOf(store("Anime")),
+            preferences + mdToken + simklToken,
         ),
     )
 
@@ -558,6 +563,7 @@ class BackupMergeTest {
         @ProtoNumber(502) val animeCategories: List<BackupCategory>,
         @ProtoNumber(503) val animeSources: List<BackupSource>,
         @ProtoNumber(505) val stores: List<BackupExtensionStore>,
+        @ProtoNumber(104) val settings: List<BackupPreference>,
     )
 
     @Serializable

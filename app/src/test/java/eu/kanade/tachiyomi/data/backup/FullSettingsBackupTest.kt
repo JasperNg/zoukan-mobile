@@ -33,10 +33,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
-import tachiyomi.core.common.preference.InMemoryPreferenceStore
-import tachiyomi.core.common.preference.InMemoryPreferenceStore.InMemoryPreference
 import tachiyomi.core.common.preference.Preference
-import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -46,9 +43,9 @@ import tachiyomi.anime.domain.source.service.SourceManager as AnimeSourceManager
 
 class FullSettingsBackupTest {
     private val codec = BackupCodec()
-    private val store = Store()
+    private val store = BackupTestStore()
     private val anime = AnimePreferenceStore(store)
-    private val sources = mapOf("source_17" to Store(), "source_29" to Store())
+    private val sources = mapOf("source_17" to BackupTestStore(), "source_29" to BackupTestStore())
     private val mangaSource = mockk<ConfigurableSource> { every { id } returns 17L }
     private val animeSource = mockk<ConfigurableAnimeSource> { every { id } returns 29L }
     private val mangaManager = mockk<SourceManager> {
@@ -66,6 +63,7 @@ class FullSettingsBackupTest {
         preferenceStore = store,
         getAnimeCategories = { mockk { coEvery { await() } returns listOf(AnimeCategory(83, "Shared", 2, 0, false)) } },
         sourceStore = sources::getValue,
+        restoreAuth = { _, write -> write() },
         accessible = { it == "content://local" },
     )
     private var scheduled = 0
@@ -97,8 +95,8 @@ class FullSettingsBackupTest {
     }
 
     private suspend fun export(options: BackupOptions = BackupOptions(), scope: BackupScope = BackupScope.UNIFIED): Backup {
-        val selected = creator.appendTo(Backup(), options.forScope(scope))
-        return codec.decode(codec.encode(selected, scope))
+        val selected = creator.appendTo(Backup(), options.forScope(scope), scope)
+        return codec.decode(codec.encode(selected, scope, trackerTokens = options.trackerTokens))
     }
 
     private suspend fun restore(backup: Backup, options: RestoreOptions = RestoreOptions()) {
@@ -242,35 +240,5 @@ class FullSettingsBackupTest {
         store.getString("pref_theme_mode_key").get() shouldBe "DARK"
         sources.values.forEach { it.getString("quality").get() shouldBe "changed" }
         scheduled shouldBe 2
-    }
-
-    // Persist primitive writes between calls, just as AndroidPreferenceStore does.
-    private class Store : PreferenceStore by InMemoryPreferenceStore() {
-        private val values = mutableMapOf<String, InMemoryPreference<*>>()
-
-        @Suppress("UNCHECKED_CAST")
-        private fun <T> pref(key: String, default: T) =
-            values.getOrPut(key) { InMemoryPreference(key, null, default) } as InMemoryPreference<T>
-
-        override fun getInt(key: String, defaultValue: Int) = pref(key, defaultValue)
-        override fun getLong(key: String, defaultValue: Long) = pref(key, defaultValue)
-        override fun getFloat(key: String, defaultValue: Float) = pref(key, defaultValue)
-        override fun getBoolean(key: String, defaultValue: Boolean) = pref(key, defaultValue)
-        override fun getString(key: String, defaultValue: String) = pref(key, defaultValue)
-        override fun getStringSet(key: String, defaultValue: Set<String>) = pref(key, defaultValue)
-        override fun getAll() = values.filterValues { it.isSet() }.mapValues { it.value.get() }
-
-        fun changeAll() {
-            getAll().forEach { (key, old) ->
-                when (old) {
-                    is String -> getString(key).set("changed")
-                    is Boolean -> getBoolean(key).set(!old)
-                    is Int -> getInt(key).set(999)
-                    is Long -> getLong(key).set(999L)
-                    is Float -> getFloat(key).set(0.1f)
-                    is Set<*> -> getStringSet(key).set(setOf("999"))
-                }
-            }
-        }
     }
 }

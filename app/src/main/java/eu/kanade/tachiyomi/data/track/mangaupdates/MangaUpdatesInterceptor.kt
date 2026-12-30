@@ -1,15 +1,22 @@
 package eu.kanade.tachiyomi.data.track.mangaupdates
 
 import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.data.track.TrackerAuthInterceptor
 import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
 
 class MangaUpdatesInterceptor(
-    mangaUpdates: MangaUpdates,
-) : Interceptor {
+    private val mangaUpdates: MangaUpdates,
+) : TrackerAuthInterceptor {
 
+    @Volatile
     private var token: String? = mangaUpdates.restoreSession()
+
+    @Synchronized
+    override fun reloadAuth() {
+        token = mangaUpdates.restoreSession()
+    }
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
@@ -25,6 +32,7 @@ class MangaUpdatesInterceptor(
         return chain.proceed(authRequest)
     }
 
+    @Synchronized
     fun newAuth(token: String?) {
         this.token = token
     }

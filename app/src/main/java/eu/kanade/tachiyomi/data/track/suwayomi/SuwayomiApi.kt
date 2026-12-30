@@ -28,11 +28,11 @@ class SuwayomiApi(private val trackId: Long) {
     private val json: Json by injectLazy()
 
     private val sourceManager: SourceManager by injectLazy()
-    private val source: HttpSource by lazy { sourceManager.get(sourceId) as HttpSource }
-    private val configurableSource: ConfigurableSource by lazy { (sourceManager.get(sourceId) as ConfigurableSource) }
-    private val client: OkHttpClient by lazy { source.client }
-    private val baseUrl: String by lazy { source.baseUrl.trimEnd('/') }
-    private val apiUrl: String by lazy { "$baseUrl/api/graphql" }
+    private val source: HttpSource get() = sourceManager.get(sourceId) as HttpSource
+    private val configurableSource: ConfigurableSource get() = source as ConfigurableSource
+    private val client: OkHttpClient get() = source.client
+    private val baseUrl: String get() = source.baseUrl.trimEnd('/')
+    private val apiUrl: String get() = "$baseUrl/api/graphql"
 
     public fun sourcePreferences(): SharedPreferences = configurableSource.sourcePreferences()
 

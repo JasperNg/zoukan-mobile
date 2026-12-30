@@ -40,7 +40,7 @@ class MangaUpdates(id: Long) : BaseTracker(id, "MangaUpdates"), DeletableTracker
             .toImmutableList()
     }
 
-    private val interceptor by lazy { MangaUpdatesInterceptor(this) }
+    internal override val interceptor by lazy { MangaUpdatesInterceptor(this) }
 
     private val api by lazy { MangaUpdatesApi(interceptor, client) }
 

@@ -28,9 +28,10 @@ class Kavita(id: Long) : BaseTracker(id, "Kavita"), EnhancedTracker {
         const val COMPLETED = 3L
     }
 
+    @Volatile
     var authentications: OAuth? = null
 
-    private val interceptor by lazy { KavitaInterceptor(this) }
+    internal override val interceptor by lazy { KavitaInterceptor(this) }
     val api by lazy { KavitaApi(client, interceptor) }
 
     private val sourceManager: SourceManager by injectLazy()
@@ -182,7 +183,6 @@ class Kavita(id: Long) : BaseTracker(id, "Kavita"), EnhancedTracker {
                 continue
             }
         }
-        authentications = oauth
     }
 
     // KMK -->

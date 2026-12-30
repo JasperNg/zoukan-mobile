@@ -6,6 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -35,6 +39,7 @@ import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.components.LazyColumnWithAction
 import tachiyomi.presentation.core.components.SectionCard
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
 class CreateBackupScreen(private val scope: BackupScope = BackupScope.UNIFIED) : Screen() {
@@ -119,6 +124,13 @@ class CreateBackupScreen(private val scope: BackupScope = BackupScope.UNIFIED) :
                 item {
                     SectionCard(if (scope == BackupScope.UNIFIED) MR.strings.label_settings else null) {
                         Options(BackupOptions.settingsOptions(scope), state, model)
+                        if (state.options.trackerTokens) {
+                            Text(
+                                text = stringResource(KMR.strings.backup_tracker_tokens_info),
+                                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                     }
                 }
             }

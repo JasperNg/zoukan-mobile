@@ -93,7 +93,8 @@ class BackupCreator(
             }
 
             val byteArray = withContext(Dispatchers.IO) {
-                BackupCodec(parser).encode(collectBackup(scope, options.forScope(scope)), scope)
+                val selected = options.forScope(scope, automatic = isAutoBackup)
+                BackupCodec(parser).encode(collectBackup(scope, selected), scope, trackerTokens = selected.trackerTokens)
             }
             if (byteArray.isEmpty()) {
                 throw IllegalStateException(context.stringResource(MR.strings.empty_backup_error))
@@ -152,8 +153,8 @@ class BackupCreator(
                 backup = backup.copy(backupExtensions = context.animeExtensionPackages())
             }
         }
-        return if (scope == BackupScope.UNIFIED && (options.appSettings || options.sourceSettings)) {
-            preferenceBackupCreator.appendTo(backup, options)
+        return if (options.trackerTokens || options.appSettings || options.sourceSettings) {
+            preferenceBackupCreator.appendTo(backup, options, scope)
         } else {
             backup
         }

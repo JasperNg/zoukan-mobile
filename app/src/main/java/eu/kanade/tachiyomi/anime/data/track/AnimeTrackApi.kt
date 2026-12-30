@@ -2,16 +2,11 @@ package eu.kanade.tachiyomi.anime.data.track
 
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
-import eu.kanade.tachiyomi.data.track.anilist.AnilistInterceptor
 import eu.kanade.tachiyomi.data.track.bangumi.Bangumi
-import eu.kanade.tachiyomi.data.track.bangumi.BangumiInterceptor
 import eu.kanade.tachiyomi.data.track.kitsu.Kitsu
-import eu.kanade.tachiyomi.data.track.kitsu.KitsuInterceptor
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
-import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeListInterceptor
 import eu.kanade.tachiyomi.data.track.shikimori.Shikimori
 import eu.kanade.tachiyomi.data.track.shikimori.ShikimoriApi
-import eu.kanade.tachiyomi.data.track.shikimori.ShikimoriInterceptor
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.awaitSuccess
 import kotlinx.serialization.json.Json
@@ -53,11 +48,11 @@ class AnimeTrackApi(private val network: NetworkHelper, private val preferences:
             return
         }
         val interceptor = when (tracker) {
-            is MyAnimeList -> MyAnimeListInterceptor(tracker)
-            is Anilist -> AnilistInterceptor(tracker, tracker.getPassword())
-            is Kitsu -> KitsuInterceptor(tracker)
-            is Shikimori -> ShikimoriInterceptor(tracker)
-            is Bangumi -> BangumiInterceptor(tracker)
+            is MyAnimeList -> tracker.interceptor
+            is Anilist -> tracker.interceptor
+            is Kitsu -> tracker.interceptor
+            is Shikimori -> tracker.interceptor
+            is Bangumi -> tracker.interceptor
             else -> error("Unsupported anime tracker")
         }
         val client = tracker.client.newBuilder().addInterceptor(interceptor).build()

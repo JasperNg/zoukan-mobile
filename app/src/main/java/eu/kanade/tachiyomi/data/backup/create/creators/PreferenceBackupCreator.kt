@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.animesource.preferenceKey
 import eu.kanade.tachiyomi.animesource.utils.preferencesKey
 import eu.kanade.tachiyomi.data.backup.AnimeBackupData
 import eu.kanade.tachiyomi.data.backup.create.BackupOptions
+import eu.kanade.tachiyomi.data.backup.create.BackupScope
 import eu.kanade.tachiyomi.data.backup.isAppSetting
 import eu.kanade.tachiyomi.data.backup.isPrivateSetting
 import eu.kanade.tachiyomi.data.backup.models.Backup
@@ -17,6 +18,10 @@ import eu.kanade.tachiyomi.data.backup.models.LongPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.withPrivateDiscordAccounts
+import eu.kanade.tachiyomi.data.backup.restore.RestoreScope
+import eu.kanade.tachiyomi.data.backup.scopedPreferences
+import eu.kanade.tachiyomi.data.backup.trackerId
+import eu.kanade.tachiyomi.data.backup.trackerSources
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.preferenceKey
 import eu.kanade.tachiyomi.source.sourcePreferences
@@ -35,7 +40,22 @@ class PreferenceBackupCreator(
     private val animeSources: () -> AnimeSourceManager? = { AnimeBackupData.sourceManager },
     private val readSource: (String) -> Map<String, *> = { sourcePreferences(it).all },
 ) {
-    internal suspend fun appendTo(backup: Backup, options: BackupOptions): Backup {
+    internal suspend fun appendTo(
+        backup: Backup,
+        options: BackupOptions,
+        scope: BackupScope = BackupScope.UNIFIED,
+    ): Backup {
+        if (scope != BackupScope.UNIFIED) {
+            if (!options.trackerTokens) return backup.copy(backupPreferences = emptyList(), backupSourcePreferences = emptyList())
+            return backup.copy(
+                backupPreferences = preferenceStore.getAll().filterKeys { trackerId(it) != null }.toBackupPreferences(),
+                backupSourcePreferences = if (scope == BackupScope.MANGA_ONLY) {
+                    sourceSettings(trackerSources.keys, includePrivate = true)
+                } else {
+                    emptyList()
+                },
+            ).scopedPreferences(RestoreScope.valueOf(scope.name))
+        }
         val sources = if (options.sourceSettings) {
             sourceManager.isInitialized.first { it }
             val anime = animeSources()

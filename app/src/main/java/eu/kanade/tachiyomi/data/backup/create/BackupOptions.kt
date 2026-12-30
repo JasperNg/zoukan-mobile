@@ -23,6 +23,7 @@ data class BackupOptions(
     // SY <--
     val customButtons: Boolean = true,
     val animeExtensions: Boolean = false,
+    val trackerTokens: Boolean = false,
 ) {
 
     fun asBooleanArray() = booleanArrayOf(
@@ -42,22 +43,29 @@ data class BackupOptions(
         // SY <--
         customButtons,
         animeExtensions,
+        trackerTokens,
     )
 
     fun canCreate() =
         libraryEntries || categories || appSettings || extensionStores || sourceSettings || savedSearchesFeeds ||
-            customButtons || animeExtensions
+            customButtons || animeExtensions || trackerTokens
 
-    fun forScope(scope: BackupScope) = when (scope) {
-        BackupScope.UNIFIED -> this
+    fun forScope(scope: BackupScope, automatic: Boolean = false) = when (scope) {
+        BackupScope.UNIFIED -> copy(trackerTokens = false, privateSettings = privateSettings && !automatic)
         BackupScope.MANGA_ONLY -> copy(
             appSettings = false,
             sourceSettings = false,
             privateSettings = false,
+            trackerTokens = trackerTokens && !automatic,
             customButtons = false,
             animeExtensions = false,
         )
-        BackupScope.ANIME_ONLY -> copy(appSettings = false, sourceSettings = false, privateSettings = false)
+        BackupScope.ANIME_ONLY -> copy(
+            appSettings = false,
+            sourceSettings = false,
+            privateSettings = false,
+            trackerTokens = trackerTokens && !automatic,
+        )
     }
 
     companion object {
@@ -159,7 +167,11 @@ data class BackupOptions(
             val shared = if (scope == BackupScope.UNIFIED) {
                 settingsOptions
             } else {
-                settingsOptions.filter { it.getter == BackupOptions::extensionStores }
+                settingsOptions.filter { it.getter == BackupOptions::extensionStores } + Entry(
+                    label = KMR.strings.backup_tracker_tokens,
+                    getter = BackupOptions::trackerTokens,
+                    setter = { options, enabled -> options.copy(trackerTokens = enabled) },
+                )
             }
             if (scope == BackupScope.MANGA_ONLY) return shared
             return shared + listOf(
@@ -193,6 +205,7 @@ data class BackupOptions(
             // SY <--
             customButtons = array.getOrElse(12) { true },
             animeExtensions = array.getOrElse(13) { false },
+            trackerTokens = array.getOrElse(14) { false },
         )
     }
 

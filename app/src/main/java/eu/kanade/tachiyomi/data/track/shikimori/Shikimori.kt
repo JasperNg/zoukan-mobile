@@ -32,7 +32,7 @@ class Shikimori(id: Long) : BaseTracker(id, "Shikimori"), DeletableTracker {
 
     private val json: Json by injectLazy()
 
-    private val interceptor by lazy { ShikimoriInterceptor(this) }
+    internal override val interceptor by lazy { ShikimoriInterceptor(this) }
 
     private val api by lazy { ShikimoriApi(id, client, interceptor) }
 

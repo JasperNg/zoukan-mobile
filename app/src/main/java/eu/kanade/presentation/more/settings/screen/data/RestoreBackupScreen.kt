@@ -107,9 +107,15 @@ class RestoreBackupScreen(
                                 modifier = Modifier.padding(MaterialTheme.padding.medium),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
-                            if (state.available.appSettings || state.available.sourceSettings) {
+                            if (state.available.appSettings || state.available.sourceSettings || state.available.trackerTokens) {
                                 Text(
-                                    text = stringResource(KMR.strings.backup_restore_settings_info),
+                                    text = stringResource(
+                                        if (state.available.trackerTokens) {
+                                            KMR.strings.restore_tracker_tokens_info
+                                        } else {
+                                            KMR.strings.backup_restore_settings_info
+                                        },
+                                    ),
                                     modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
                                     style = MaterialTheme.typography.bodyMedium,
                                 )

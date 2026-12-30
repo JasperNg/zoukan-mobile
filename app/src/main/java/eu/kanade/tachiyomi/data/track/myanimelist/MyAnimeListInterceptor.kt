@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.track.myanimelist
 
+import eu.kanade.tachiyomi.data.track.TrackerAuthInterceptor
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
 import eu.kanade.tachiyomi.network.parseAs
 import kotlinx.serialization.json.Json
@@ -8,12 +9,18 @@ import okhttp3.Response
 import uy.kohesive.injekt.injectLazy
 import java.io.IOException
 
-class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : Interceptor {
+class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : TrackerAuthInterceptor {
 
     private val json: Json by injectLazy()
 
+    @Volatile
     private var oauth: MALOAuth? = myanimelist.loadOAuth()
     private val tokenExpired get() = myanimelist.getIfAuthExpired()
+
+    @Synchronized
+    override fun reloadAuth() {
+        oauth = myanimelist.loadOAuth()
+    }
 
     override fun intercept(chain: Interceptor.Chain): Response {
         if (tokenExpired) {
@@ -21,17 +28,12 @@ class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : Interceptor
         }
         val originalRequest = chain.request()
 
-        if (oauth?.isExpired() == true) {
-            refreshToken(chain)
-        }
-
-        if (oauth == null) {
-            throw IOException("MAL: User is not authenticated")
-        }
+        val auth = oauth ?: throw IOException("MAL: User is not authenticated")
+        val current = if (auth.isExpired()) refreshToken(chain) else auth
 
         // Add the authorization header to the original request
         val authRequest = originalRequest.newBuilder()
-            .addHeader("Authorization", "Bearer ${oauth!!.accessToken}")
+            .addHeader("Authorization", "Bearer ${current.accessToken}")
             // TODO(antsy): Add back custom user agent when they stop blocking us for no apparent reason
             // .header("User-Agent", "Komikku v${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})")
             .build()
@@ -43,27 +45,35 @@ class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : Interceptor
      * Called when the user authenticates with MyAnimeList for the first time. Sets the refresh token
      * and the oauth object.
      */
+    @Synchronized
     fun setAuth(oauth: MALOAuth?) {
         this.oauth = oauth
         myanimelist.saveOAuth(oauth)
     }
 
-    private fun refreshToken(chain: Interceptor.Chain): MALOAuth = synchronized(this) {
+    private val refreshLock = Any()
+
+    private fun refreshToken(chain: Interceptor.Chain): MALOAuth = synchronized(refreshLock) {
         if (tokenExpired) throw MALTokenExpired()
-        oauth?.takeUnless { it.isExpired() }?.let { return@synchronized it }
+        val stale = oauth ?: throw MALTokenExpired()
+        if (!stale.isExpired()) return@synchronized stale
 
         val response = try {
-            chain.proceed(MyAnimeListApi.refreshTokenRequest(oauth!!))
+            chain.proceed(MyAnimeListApi.refreshTokenRequest(stale))
         } catch (_: Throwable) {
             throw MALTokenRefreshFailed()
         }
 
         if (response.code == 401) {
-            myanimelist.setAuthExpired()
+            response.close()
+            synchronized(this) {
+                if (oauth !== stale) return oauth ?: throw MALTokenExpired()
+                myanimelist.setAuthExpired()
+            }
             throw MALTokenExpired()
         }
 
-        return runCatching {
+        val refreshed = runCatching {
             if (response.isSuccessful) {
                 with(json) { response.parseAs<MALOAuth>() }
             } else {
@@ -71,12 +81,12 @@ class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : Interceptor
                 null
             }
         }
-            .getOrNull()
-            ?.also {
-                this.oauth = it
-                myanimelist.saveOAuth(it)
-            }
-            ?: throw MALTokenRefreshFailed()
+            .getOrNull() ?: throw MALTokenRefreshFailed()
+        synchronized(this) {
+            if (oauth !== stale) return oauth ?: throw MALTokenExpired()
+            setAuth(refreshed)
+            refreshed
+        }
     }
 }
 

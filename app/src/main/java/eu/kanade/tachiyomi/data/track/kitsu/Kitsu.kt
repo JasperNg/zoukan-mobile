@@ -32,7 +32,7 @@ class Kitsu(id: Long) : BaseTracker(id, "Kitsu"), DeletableTracker {
 
     private val json: Json by injectLazy()
 
-    private val interceptor by lazy { KitsuInterceptor(this) }
+    internal override val interceptor by lazy { KitsuInterceptor(this) }
 
     private val api by lazy { KitsuApi(client, interceptor) }
 

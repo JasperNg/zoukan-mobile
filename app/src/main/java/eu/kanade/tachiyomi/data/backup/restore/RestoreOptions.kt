@@ -18,6 +18,7 @@ data class RestoreOptions(
     // KMK -->
     val installMissingExtensions: Boolean = false,
     // KMK <--
+    val trackerTokens: Boolean = false,
 ) {
 
     fun asBooleanArray() = booleanArrayOf(
@@ -33,10 +34,11 @@ data class RestoreOptions(
         // KMK -->
         installMissingExtensions,
         // KMK <--
+        trackerTokens,
     )
 
     fun forScope(scope: RestoreScope) = when (scope) {
-        RestoreScope.UNIFIED -> this
+        RestoreScope.UNIFIED -> copy(trackerTokens = false)
         RestoreScope.MANGA_ONLY, RestoreScope.ANIME_ONLY -> copy(appSettings = false, sourceSettings = false)
     }
 
@@ -46,10 +48,15 @@ data class RestoreOptions(
             appSettings ||
             extensionStores ||
             sourceSettings /* SY --> */ ||
-            savedSearchesFeeds || customButtons
+            savedSearchesFeeds || customButtons || trackerTokens
 
     companion object {
         val options = persistentListOf(
+            Entry(
+                label = KMR.strings.backup_tracker_tokens,
+                getter = RestoreOptions::trackerTokens,
+                setter = { options, enabled -> options.copy(trackerTokens = enabled) },
+            ),
             Entry(
                 label = MR.strings.label_library,
                 getter = RestoreOptions::libraryEntries,
@@ -104,6 +111,7 @@ data class RestoreOptions(
             // KMK -->
             installMissingExtensions = array.getOrElse(7) { false },
             // KMK <--
+            trackerTokens = array.getOrElse(8) { false },
         )
     }
 

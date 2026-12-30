@@ -18,9 +18,15 @@ import eu.kanade.tachiyomi.data.backup.models.LongPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.withPrivateDiscordAccounts
+import eu.kanade.tachiyomi.data.backup.normalizeTrackers
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
+import eu.kanade.tachiyomi.data.backup.restore.RestoreScope
+import eu.kanade.tachiyomi.data.backup.scopedPreferences
 import eu.kanade.tachiyomi.data.backup.storageDirectoryKeys
+import eu.kanade.tachiyomi.data.backup.trackerId
+import eu.kanade.tachiyomi.data.backup.trackerSources
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
+import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.updater.AppUpdateJob
 import eu.kanade.tachiyomi.source.sourcePreferences
 import exh.EXHMigrations
@@ -44,13 +50,25 @@ class PreferenceRestorer(
     private val preferenceStore: PreferenceStore = Injekt.get(),
     private val getAnimeCategories: () -> GetAnimeCategories = { Injekt.get() },
     private val sourceStore: (String) -> PreferenceStore = { AndroidPreferenceStore(context, sourcePreferences(it)) },
+    private val restoreAuth: (Long, () -> Unit) -> Unit = { id, write ->
+        Injekt.get<TrackerManager>().reloadAuth(id, write)
+    },
     private val accessible: (String) -> Boolean = { StorageManager.directoryAccessible(context, it) },
 ) {
     internal suspend fun restore(
         backup: Backup,
         options: RestoreOptions,
+        scope: RestoreScope = RestoreScope.UNIFIED,
         reschedule: () -> Unit = ::rescheduleJobs,
     ) {
+        if (scope != RestoreScope.UNIFIED) {
+            if (options.trackerTokens) {
+                val scoped = backup.scopedPreferences(scope)
+                restoreApp(scoped.backupPreferences, null)
+                restoreSource(scoped.backupSourcePreferences)
+            }
+            return
+        }
         val app = options.appSettings && backup.backupPreferences.isNotEmpty()
         val sources = options.sourceSettings && backup.backupSourcePreferences.isNotEmpty()
         if (app) {
@@ -91,14 +109,22 @@ class PreferenceRestorer(
                 else -> pref
             }
         }
-        restorePreferences(settings, preferenceStore)
+        settings.normalizeTrackers(resetExpiry = true).groupBy { trackerId(it.key) }.forEach { (id, prefs) ->
+            if (id == null) {
+                restorePreferences(prefs, preferenceStore)
+            } else {
+                restoreAuth(id) { restorePreferences(prefs, preferenceStore) }
+            }
+        }
     }
 
     fun restoreSource(preferences: List<BackupSourcePreferences>) {
         preferences.forEach { (key, prefs) ->
             // Never let an archive redirect source settings into the default or another private store.
             if (sourceKey.matches(key)) {
-                restorePreferences(prefs.filterNot { Preference.isAppState(it.key) }, sourceStore(key))
+                val id = trackerSources[key]
+                val write = { restorePreferences(prefs.filterNot { Preference.isAppState(it.key) }, sourceStore(key)) }
+                if (id == null) write() else restoreAuth(id, write)
             }
         }
     }

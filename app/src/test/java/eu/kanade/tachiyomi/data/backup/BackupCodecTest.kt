@@ -11,13 +11,17 @@ import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
 import eu.kanade.tachiyomi.data.backup.models.BackupFeed
 import eu.kanade.tachiyomi.data.backup.models.BackupFlatMetadata
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
+import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSavedSearch
 import eu.kanade.tachiyomi.data.backup.models.BackupSource
+import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
 import eu.kanade.tachiyomi.data.backup.models.LegacyBackup
+import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.metadata.BackupSearchMetadata
 import eu.kanade.tachiyomi.data.backup.models.metadata.BackupSearchTag
 import eu.kanade.tachiyomi.data.backup.models.metadata.BackupSearchTitle
 import eu.kanade.tachiyomi.data.backup.restore.RestoreScope
+import exh.source.KAVITA_IDS
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.Required
 import kotlinx.serialization.Serializable
@@ -214,6 +218,40 @@ class BackupCodecTest {
         val bytes = codec.encode(data, BackupScope.UNIFIED)
         codec.decode(bytes, RestoreScope.MANGA_ONLY).backupManga.single().flatMetadata shouldBe flat
     }
+
+    @Test
+    fun `public server addresses do not offer a tracker login or overwrite a local endpoint`() {
+        val address = BackupPreference("APIURL", StringPreferenceValue("https://example.invalid/api"))
+        val source = BackupSourcePreferences("source_${KAVITA_IDS.first()}", listOf(address))
+        val bytes = codec.encode(Backup(backupSourcePreferences = listOf(source)), BackupScope.UNIFIED)
+        codec.decode(bytes).backupSourcePreferences shouldBe listOf(source)
+        for (scope in listOf(RestoreScope.MANGA_ONLY, RestoreScope.ANIME_ONLY)) {
+            val scoped = codec.decode(bytes, scope)
+            scoped.backupSourcePreferences.isEmpty() shouldBe true
+            scoped.availableOptions(scope).canRestore() shouldBe false
+        }
+    }
+
+    @Test
+    fun `scoped decode skips unsupported preference entries alongside a valid tracker`() {
+        val token = BackupPreference("__PRIVATE_track_token_1", StringPreferenceValue("token"))
+        val broken = byteArrayOf(0x0a, 0x7f)
+        val apiKey = BackupPreference("APIKEY", StringPreferenceValue("key"))
+        val source = "source_${KAVITA_IDS.first()}"
+        val mixed = MixedSource(source, listOf(broken, ProtoBuf.encodeToByteArray(apiKey)))
+        val bytes = ProtoBuf.encodeToByteArray(InvalidPreference(broken, mixed)) +
+            ProtoBuf.encodeToByteArray(Backup(backupPreferences = listOf(token)))
+        val manga = codec.decode(bytes, RestoreScope.MANGA_ONLY)
+        manga.backupPreferences shouldBe listOf(token)
+        manga.backupSourcePreferences shouldBe listOf(BackupSourcePreferences(source, listOf(apiKey)))
+        codec.decode(bytes, RestoreScope.ANIME_ONLY).backupPreferences shouldBe listOf(token)
+    }
+
+    @Serializable
+    private class InvalidPreference(@ProtoNumber(104) val bytes: ByteArray, @ProtoNumber(105) val source: MixedSource)
+
+    @Serializable
+    private class MixedSource(@ProtoNumber(1) val key: String, @ProtoNumber(2) val prefs: List<ByteArray>)
 
     private fun Backup.assertNoAnime() {
         backupAnime.isEmpty() shouldBe true

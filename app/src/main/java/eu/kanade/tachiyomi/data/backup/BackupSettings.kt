@@ -27,7 +27,7 @@ private val portableState = storageDirectoryKeys + listOf(
 internal fun isAppSetting(key: String) = if (Preference.isAppState(key)) {
     key in portableState
 } else {
-    key != "sync_etag" && key != "ext_updates_count"
+    key != "sync_privateSettings" && key != "privateSettings" && key != "sync_etag" && key != "ext_updates_count"
 }
 
 // SyncYomi, WebDAV, connection services and extensions (e.g. Kavita's APIKEY) also
@@ -39,4 +39,5 @@ private val credentialKey = Regex(
 )
 
 internal fun isPrivateSetting(key: String) =
-    Preference.isPrivate(key) || key in syncEndpoints || credentialKey.containsMatchIn(key)
+    Preference.isPrivate(key) || key in syncEndpoints || credentialKey.containsMatchIn(key) ||
+        trackerId(key) != null || key == "Login (Basic Auth)" || key == "Custom HTTP headers"

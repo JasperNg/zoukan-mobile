@@ -1,11 +1,17 @@
 package eu.kanade.tachiyomi.data.track.kavita
 
 import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.data.track.TrackerAuthInterceptor
 import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
 
-class KavitaInterceptor(private val kavita: Kavita) : Interceptor {
+class KavitaInterceptor(private val kavita: Kavita) : TrackerAuthInterceptor {
+
+    @Synchronized
+    override fun reloadAuth() {
+        synchronized(kavita) { kavita.authentications = null }
+    }
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()

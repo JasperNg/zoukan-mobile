@@ -34,7 +34,7 @@ class MdList(id: Long) : BaseTracker(id, "MDList") {
     // KMK -->
     val sessionNotifier = MangaDexSessionNotifier()
 
-    val interceptor = MangaDexAuthInterceptor(
+    public override val interceptor = MangaDexAuthInterceptor(
         trackPreferences,
         this,
         onSessionRejected = { sessionNotifier.notifySessionExpired() },

@@ -273,6 +273,23 @@ class MangaDexAuthInterceptorTest {
     }
 
     @Test
+    fun `restoring during an old refresh discards both successful and rejected results`() {
+        for (status in listOf(200, 400)) {
+            val interceptor = loggedInInterceptor(onSessionRejected = { error("Unexpected rejection") })
+            val restored = loginOAuth("restored")
+            val chain = chain(
+                tokenStatus = status,
+                tokenBody = if (status == 200) REFRESHED_TOKEN_BODY else """{"error":"invalid_grant"}""",
+                beforeTokenResponse = {
+                    interceptor.restoreAuth { MdUtil.saveOAuth(trackPreferences, mdList, restored) }
+                },
+            )
+            interceptor.intercept(chain).request.header("Authorization") shouldBe "Bearer restored"
+            MdUtil.loadOAuth(trackPreferences, mdList) shouldBe restored
+        }
+    }
+
+    @Test
     fun `logout does not wait for a refresh in flight, whose result is then discarded`() {
         val rejections = AtomicInteger()
         val interceptor = loggedInInterceptor(onSessionRejected = { rejections.incrementAndGet() })

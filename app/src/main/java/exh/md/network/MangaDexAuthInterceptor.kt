@@ -1,6 +1,7 @@
 package exh.md.network
 
 import eu.kanade.domain.track.service.TrackPreferences
+import eu.kanade.tachiyomi.data.track.TrackerAuthInterceptor
 import eu.kanade.tachiyomi.data.track.mdlist.MdList
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
 import eu.kanade.tachiyomi.network.parseAs
@@ -30,7 +31,7 @@ class MangaDexAuthInterceptor(
     /** Monotonic clock in nanoseconds, timing [REFRESH_FAILURE_COOLDOWN]. Replaced in tests. */
     private val nanoTime: () -> Long = System::nanoTime,
     // KMK <--
-) : Interceptor {
+) : TrackerAuthInterceptor {
 
     // KMK -->
     // A single instance (held by MdList) is shared by concurrent OkHttp dispatcher threads and by login and
@@ -55,6 +56,13 @@ class MangaDexAuthInterceptor(
     /** The last transient refresh failure, until [setAuth] clears it. Guarded by the state lock. */
     private var lastRefreshFailure: RefreshFailure? = null
     // KMK <--
+
+    @Synchronized
+    override fun reloadAuth() {
+        oauth = MdUtil.loadOAuth(trackPreferences, mdList)
+        token = oauth?.accessToken
+        lastRefreshFailure = null
+    }
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()

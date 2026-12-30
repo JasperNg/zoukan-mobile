@@ -39,6 +39,11 @@ class TrackerManager {
     val trackers =
         listOf(mdList, myAnimeList, aniList, kitsu, shikimori, bangumi, komga, mangaUpdates, kavita, suwayomi)
 
+    internal fun reloadAuth(id: Long, write: () -> Unit) {
+        val interceptor = get(id)?.interceptor
+        if (interceptor != null) interceptor.restoreAuth(write) else write()
+    }
+
     fun loggedInTrackers() = trackers.filter { it.isLoggedIn }
 
     fun loggedInTrackersFlow() = combine(trackers.map { it.isLoggedInFlow }) {

@@ -107,8 +107,8 @@ class BackupRestorer(
                 onError = { errors.add(Date() to it) },
             ).restore(backup, scope, options)
         }
-        if (scope == RestoreScope.UNIFIED && (options.appSettings || options.sourceSettings)) {
-            preferenceRestorer.restore(backup, options)
+        if (options.trackerTokens || options.appSettings || options.sourceSettings) {
+            preferenceRestorer.restore(backup, options, scope)
         }
     }
 

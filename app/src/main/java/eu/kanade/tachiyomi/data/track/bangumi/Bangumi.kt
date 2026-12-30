@@ -18,7 +18,7 @@ class Bangumi(id: Long) : BaseTracker(id, "Bangumi") {
 
     private val json: Json by injectLazy()
 
-    private val interceptor by lazy { BangumiInterceptor(this) }
+    internal override val interceptor by lazy { BangumiInterceptor(this) }
 
     private val api by lazy { BangumiApi(id, client, interceptor) }
 

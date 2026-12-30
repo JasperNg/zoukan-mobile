@@ -2,6 +2,8 @@ package eu.kanade.tachiyomi.data.sync.service
 
 import android.content.Context
 import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.tachiyomi.data.backup.isAppSetting
+import eu.kanade.tachiyomi.data.backup.isPrivateSetting
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
@@ -10,7 +12,11 @@ import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSavedSearch
 import eu.kanade.tachiyomi.data.backup.models.BackupSource
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
+import eu.kanade.tachiyomi.data.backup.models.BooleanPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.withPrivateDiscordAccounts
+import eu.kanade.tachiyomi.data.backup.normalizeTrackers
+import eu.kanade.tachiyomi.data.backup.trackerId
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
@@ -50,20 +56,23 @@ abstract class SyncService(
 
         val mergedSourcesList =
             mergeSourcesLists(localSyncData.backup?.backupSources, remoteSyncData.backup?.backupSources)
-        val mergedPreferencesList =
-            mergePreferencesLists(
-                localSyncData.backup?.backupPreferences,
-                // KMK -->
-                // The merged list is uploaded again, so the tokens must not stay there under the old key
-                remoteSyncData.backup?.backupPreferences?.withPrivateDiscordAccounts(
-                    keepLegacy = syncPreferences.getSyncSettings().privateSettings,
-                ),
-                // KMK <--
-            )
-        val mergedSourcePreferencesList = mergeSourcePreferencesLists(
-            localSyncData.backup?.backupSourcePreferences,
-            remoteSyncData.backup?.backupSourcePreferences,
-        )
+        // Both providers upload this payload before restoring it. Apply local consent to both inputs.
+        val includePrivate = syncPreferences.getSyncSettings().privateSettings
+        val local = localSyncData.backup?.backupPreferences.orEmpty().withPrivateDiscordAccounts().normalizeTrackers()
+        val remote = remoteSyncData.backup?.backupPreferences.orEmpty().withPrivateDiscordAccounts().normalizeTrackers()
+        // If an older peer sends login fields without an expiry flag, do not attach our old
+        // expiry to its credentials. The restorer resets missing flags on the receiving device.
+        val incomingAccounts = remote.mapNotNullTo(mutableSetOf()) {
+            if (it.value is StringPreferenceValue) trackerId(it.key) else null
+        }
+        val retained = local.filterNot { it.value is BooleanPreferenceValue && trackerId(it.key) in incomingAccounts }
+        val mergedPreferencesList = mergePreferences(retained + remote, includePrivate).filter { isAppSetting(it.key) }
+        val sources = localSyncData.backup?.backupSourcePreferences.orEmpty() +
+            remoteSyncData.backup?.backupSourcePreferences.orEmpty()
+        val mergedSourcePreferencesList = sources.groupBy { it.sourceKey }.mapNotNull { (key, group) ->
+            val prefs = mergePreferences(group.flatMap { it.prefs }, includePrivate)
+            if (prefs.isEmpty()) null else BackupSourcePreferences(key, prefs)
+        }
 
         // SY -->
         val mergedSavedSearchesList = mergeSavedSearchesLists(
@@ -383,118 +392,11 @@ abstract class SyncService(
         return mergedSources
     }
 
-    private fun mergePreferencesLists(
-        localPreferences: List<BackupPreference>?,
-        remotePreferences: List<BackupPreference>?,
-    ): List<BackupPreference> {
-        val logTag = "MergePreferences"
-
-        // Create maps using key as the unique identifier
-        val localPreferencesMap = localPreferences?.associateBy { it.key } ?: emptyMap()
-        val remotePreferencesMap = remotePreferences?.associateBy { it.key } ?: emptyMap()
-
-        logcat(LogPriority.DEBUG, logTag) {
-            "Starting preferences merge. Local preferences: ${localPreferences?.size}, " +
-                "Remote preferences: ${remotePreferences?.size}"
-        }
-
-        // Merge both preferences maps
-        val mergedPreferences = (localPreferencesMap.keys + remotePreferencesMap.keys).distinct().mapNotNull { key ->
-            val localPreference = localPreferencesMap[key]
-            val remotePreference = remotePreferencesMap[key]
-
-            logcat(LogPriority.DEBUG, logTag) {
-                "Processing preference key: $key. Local preference: ${localPreference != null}, " +
-                    "Remote preference: ${remotePreference != null}"
-            }
-
-            when {
-                localPreference != null && remotePreference == null -> {
-                    logcat(LogPriority.DEBUG, logTag) { "Using local preference: ${localPreference.key}." }
-                    localPreference
-                }
-                remotePreference != null && localPreference == null -> {
-                    logcat(LogPriority.DEBUG, logTag) { "Using remote preference: ${remotePreference.key}." }
-                    remotePreference
-                }
-                else -> {
-                    logcat(LogPriority.DEBUG, logTag) { "Both remote and local have keys. Skipping: $key" }
-                    null
-                }
-            }
-        }
-
-        logcat(LogPriority.DEBUG, logTag) {
-            "Preferences merge completed. Total merged preferences: ${mergedPreferences.size}"
-        }
-
-        return mergedPreferences
-    }
-
-    private fun mergeSourcePreferencesLists(
-        localPreferences: List<BackupSourcePreferences>?,
-        remotePreferences: List<BackupSourcePreferences>?,
-    ): List<BackupSourcePreferences> {
-        val logTag = "MergeSourcePreferences"
-
-        // Create maps using sourceKey as the unique identifier
-        val localPreferencesMap = localPreferences?.associateBy { it.sourceKey } ?: emptyMap()
-        val remotePreferencesMap = remotePreferences?.associateBy { it.sourceKey } ?: emptyMap()
-
-        logcat(LogPriority.DEBUG, logTag) {
-            "Starting source preferences merge. Local source preferences: ${localPreferences?.size}, " +
-                "Remote source preferences: ${remotePreferences?.size}"
-        }
-
-        // Merge both source preferences maps
-        val mergedSourcePreferences = (localPreferencesMap.keys + remotePreferencesMap.keys).distinct()
-            .mapNotNull { sourceKey ->
-                val localSourcePreference = localPreferencesMap[sourceKey]
-                val remoteSourcePreference = remotePreferencesMap[sourceKey]
-
-                logcat(LogPriority.DEBUG, logTag) {
-                    "Processing source preference key: $sourceKey. " +
-                        "Local source preference: ${localSourcePreference != null}, " +
-                        "Remote source preference: ${remoteSourcePreference != null}"
-                }
-
-                when {
-                    localSourcePreference != null && remoteSourcePreference == null -> {
-                        logcat(LogPriority.DEBUG, logTag) {
-                            "Using local source preference: ${localSourcePreference.sourceKey}."
-                        }
-                        localSourcePreference
-                    }
-                    remoteSourcePreference != null && localSourcePreference == null -> {
-                        logcat(LogPriority.DEBUG, logTag) {
-                            "Using remote source preference: ${remoteSourcePreference.sourceKey}."
-                        }
-                        remoteSourcePreference
-                    }
-                    localSourcePreference != null && remoteSourcePreference != null -> {
-                        // Merge the individual preferences within the source preferences
-                        val mergedPrefs =
-                            mergeIndividualPreferences(localSourcePreference.prefs, remoteSourcePreference.prefs)
-                        BackupSourcePreferences(sourceKey, mergedPrefs)
-                    }
-                    else -> null
-                }
-            }
-
-        logcat(LogPriority.DEBUG, logTag) {
-            "Source preferences merge completed. Total merged source preferences: ${mergedSourcePreferences.size}"
-        }
-
-        return mergedSourcePreferences
-    }
-
-    private fun mergeIndividualPreferences(
-        localPrefs: List<BackupPreference>,
-        remotePrefs: List<BackupPreference>,
-    ): List<BackupPreference> {
-        val mergedPrefsMap = (localPrefs + remotePrefs).associateBy { it.key }
-        return mergedPrefsMap.values.toList()
-    }
+    // As with source settings, remote wins a conflict and an identical key survives exactly once.
+    private fun mergePreferences(
+        preferences: List<BackupPreference>,
+        includePrivate: Boolean,
+    ) = preferences.filter { includePrivate || !isPrivateSetting(it.key) }.associateBy { it.key }.values.toList()
 
     // SY -->
     private fun mergeSavedSearchesLists(

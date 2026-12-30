@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.anime.preferences.AnimeLibraryPreferences
 import eu.kanade.tachiyomi.data.backup.BackupCodec
 import eu.kanade.tachiyomi.data.backup.create.BackupOptions
 import eu.kanade.tachiyomi.data.backup.create.BackupScope
+import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
 import eu.kanade.tachiyomi.data.backup.restore.RestoreScope
@@ -144,6 +145,9 @@ class FullSettingsBackupE2ETest : BackupDeviceFixture() {
         val restoreScope = RestoreScope.valueOf(scope.name)
         val file = runBlocking { createBackup(BackupScope.UNIFIED, BackupOptions()) }
         val full = decode(file)
+        val token = BackupPreference("__PRIVATE_pref_mangasync_password_1", StringPreferenceValue("synthetic"))
+        val mixed = full.copy(backupPreferences = full.backupPreferences + token)
+        GZIPOutputStream(file.outputStream()).use { it.write(BackupCodec().encode(mixed, BackupScope.UNIFIED)) }
         assertTrue(full.backupPreferences.isNotEmpty())
         assertTrue(full.backupSourcePreferences.size >= 2)
         if (!unified) {
@@ -173,6 +177,8 @@ class FullSettingsBackupE2ETest : BackupDeviceFixture() {
         val stores = hasText(app.stringResource(MR.strings.extensionStores))
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(stores)
         ui.onNode(stores).assertIsDisplayed()
+        val tokens = hasText(app.stringResource(KMR.strings.backup_tracker_tokens))
+        assertEquals(if (unified) 0 else 1, ui.onAllNodes(tokens).fetchSemanticsNodes().size)
         val labels = listOf(MR.strings.app_settings, MR.strings.source_settings)
         (labels + MR.strings.private_settings).forEach {
             assertEquals(if (unified) 1 else 0, ui.onAllNodes(hasText(app.stringResource(it))).fetchSemanticsNodes().size)
@@ -180,6 +186,7 @@ class FullSettingsBackupE2ETest : BackupDeviceFixture() {
         ui.runOnIdle { restoring.value = true }
         val ready = hasText(app.stringResource(KMR.strings.backup_restore_merge_info))
         ui.waitUntil("restore validation", 20_000) { ui.onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(if (unified) 0 else 1, ui.onAllNodes(tokens).fetchSemanticsNodes().size)
         labels.forEach {
             assertEquals(if (unified) 1 else 0, ui.onAllNodes(hasText(app.stringResource(it))).fetchSemanticsNodes().size)
         }

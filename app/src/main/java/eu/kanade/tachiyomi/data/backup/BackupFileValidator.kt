@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.backup
 
 import android.content.Context
 import android.net.Uri
+import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
 import eu.kanade.tachiyomi.data.backup.restore.RestoreScope
 import eu.kanade.tachiyomi.data.track.TrackerManager
@@ -28,16 +29,7 @@ class BackupFileValidator(
             throw IllegalStateException(e)
         }
 
-        val available = RestoreOptions(
-            libraryEntries = backup.backupManga.isNotEmpty() || backup.backupAnime.isNotEmpty(),
-            categories = backup.backupCategories.isNotEmpty() || backup.backupAnimeCategories.isNotEmpty(),
-            appSettings = backup.backupPreferences.isNotEmpty(),
-            sourceSettings = backup.backupSourcePreferences.isNotEmpty(),
-            extensionStores = backup.backupExtensionStores.isNotEmpty() || backup.backupAnimeExtensionStores.isNotEmpty(),
-            customButtons = backup.backupCustomButton.isNotEmpty(),
-            savedSearchesFeeds = backup.backupSavedSearches.isNotEmpty() || backup.backupFeeds.isNotEmpty() ||
-                backup.backupAnimeSavedSearches.isNotEmpty() || backup.backupAnimeFeeds.isNotEmpty(),
-        ).forScope(scope)
+        val available = backup.availableOptions(scope)
         check(available.canRestore() || (!forRestore && backup.backupExtensions.isNotEmpty())) {
             context.stringResource(KMR.strings.backup_no_matching_data)
         }
@@ -76,3 +68,15 @@ class BackupFileValidator(
         val available: RestoreOptions,
     )
 }
+
+internal fun Backup.availableOptions(scope: RestoreScope) = RestoreOptions(
+    libraryEntries = backupManga.isNotEmpty() || backupAnime.isNotEmpty(),
+    categories = backupCategories.isNotEmpty() || backupAnimeCategories.isNotEmpty(),
+    appSettings = backupPreferences.isNotEmpty(),
+    sourceSettings = backupSourcePreferences.isNotEmpty(),
+    extensionStores = backupExtensionStores.isNotEmpty() || backupAnimeExtensionStores.isNotEmpty(),
+    customButtons = backupCustomButton.isNotEmpty(),
+    savedSearchesFeeds = backupSavedSearches.isNotEmpty() || backupFeeds.isNotEmpty() ||
+        backupAnimeSavedSearches.isNotEmpty() || backupAnimeFeeds.isNotEmpty(),
+    trackerTokens = backupPreferences.isNotEmpty() || backupSourcePreferences.isNotEmpty(),
+).forScope(scope)
