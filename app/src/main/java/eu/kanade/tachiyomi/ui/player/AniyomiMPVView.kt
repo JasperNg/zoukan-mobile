@@ -48,7 +48,8 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet? = null) : MPVVi
     private val subtitlePreferences: SubtitlePreferences by injectLazy()
     private val audioPreferences: AudioPreferences by injectLazy()
     private val advancedPreferences: AdvancedPlayerPreferences by injectLazy()
-    private var mpvOptionNames = emptySet<String>()
+    internal var mpvOptionNames = emptySet<String>()
+        private set
     private var configDirectory: File? = null
     private var preparing = false
 
@@ -281,3 +282,13 @@ internal fun configuredOptionNames(config: String): Set<String> = config.lineSeq
     .map { it.substringBefore('#').substringBefore('=').trim().removePrefix("--").removePrefix("no-") }
     .filter { it.isNotEmpty() }
     .toSet()
+
+/** A retained player must forget the previous stream's proxy on a local or unproxied load. */
+internal fun mpvHttpProxyOption(
+    configured: Set<String>,
+    url: String,
+    proxyUrlFor: (String) -> String?,
+): Pair<String, String>? {
+    if ("http-proxy" in configured) return null
+    return "http-proxy" to proxyUrlFor(url).orEmpty()
+}

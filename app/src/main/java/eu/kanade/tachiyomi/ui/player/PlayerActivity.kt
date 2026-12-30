@@ -54,6 +54,7 @@ import eu.kanade.tachiyomi.animesource.model.ChapterType
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
@@ -65,9 +66,11 @@ import `is`.xyz.mpv.prepareMemoryForPlayback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
@@ -567,6 +570,11 @@ class PlayerActivity : BaseActivity() {
         fileJob = lifecycleScope.launch {
             try {
                 val url = video.playbackUrl(applicationContext)
+                val configured = player.mpvOptionNames
+                val owner = lifecycleScope.coroutineContext.job
+                val proxy = withIOContext {
+                    mpvHttpProxyOption(configured, url) { Injekt.get<NetworkHelper>().proxyUrlFor(it, owner) }
+                }
                 // MPV needs the attached Android surface before initializing the video output.
                 player.awaitSurface()
                 if (!active || viewModel.currentVideo.value !== video) return@launch
@@ -577,8 +585,9 @@ class PlayerActivity : BaseActivity() {
                     key + ": " + value.replace(",", "\\,")
                 }.orEmpty()
                 mpv.setPropertyString("http-header-fields", httpFields)
+                proxy?.let { (key, value) -> mpv.setPropertyString(key, value) }
                 playerObserver.httpError = null
-                val options = video.mpvArgs + listOf(
+                val options = video.mpvArgs.filterNot { it.first == "http-proxy" } + listOf(
                     "start" to (positionMs.coerceAtLeast(0) / 1000.0).toString(),
                     "sid" to "no",
                     "aid" to "no",

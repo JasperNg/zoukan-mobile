@@ -29,8 +29,10 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.Semaphore
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -235,7 +237,7 @@ object WebViewProxy {
 }
 
 /**
- * A minimal HTTP CONNECT proxy on the loopback interface that relays each tunnel between the WebView and the site.
+ * Bounded loopback CONNECT server. Native media also needs absolute-form HTTP forwarding.
  */
 internal class TunnelServer(
     private val dns: () -> Dns,
@@ -243,14 +245,21 @@ internal class TunnelServer(
     // Other apps on the device can reach the proxy too: don't let them reach the device itself through it
     private val isAllowedTarget: (InetAddress) -> Boolean = { !it.isOnDevice() },
     maxConnections: Int = MAX_CONNECTIONS,
+    private val allowHttp: Boolean = false,
 ) : Closeable {
 
     // IPv4, as a bare IPv6 address like ::1 is not a valid proxy rule
     private val serverSocket = ServerSocket(0, 50, InetAddress.getByName(LOOPBACK))
     private val sockets: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
-    private val executor: ExecutorService = Executors.newCachedThreadPool { runnable ->
-        Thread(runnable, "WebViewProxy").apply { isDaemon = true }
-    }
+    // One accept loop and at most two relay threads per connection. Idle workers are reclaimed.
+    private val executor: ExecutorService = ThreadPoolExecutor(
+        0,
+        1 + 2 * maxConnections,
+        15,
+        TimeUnit.SECONDS,
+        SynchronousQueue(),
+        { runnable -> Thread(runnable, "LoopbackProxy").apply { isDaemon = true } },
+    )
 
     // Other apps can connect too: without a limit, one could use up the app's threads and file descriptors
     private val freeConnections = Semaphore(maxConnections)
@@ -280,11 +289,11 @@ internal class TunnelServer(
                         freeConnections.release()
                     }
                 }
-            } catch (_: Exception) {
-                // The executor was shut down
+            } catch (_: RejectedExecutionException) {
+                // A worker may still be returning to the pool after releasing its permit.
                 freeConnections.release()
                 client.closeQuietly()
-                break
+                if (executor.isShutdown) break
             }
         }
     }
@@ -294,8 +303,9 @@ internal class TunnelServer(
         sockets += client
         var upstream: Socket? = null
         try {
+            if (executor.isShutdown) return client.closeTracked()
             client.soTimeout = HEADER_TIMEOUT_MS
-            val (host, port) = client.getInputStream().readConnectTarget() ?: run {
+            val (host, port, forwardHead) = client.getInputStream().readProxyRequest(allowHttp) ?: run {
                 client.reply("405 Method Not Allowed")
                 client.closeTracked()
                 return
@@ -318,9 +328,13 @@ internal class TunnelServer(
                 return
             }
             upstream = remote
-            sockets += remote
 
-            client.reply("200 Connection established")
+            if (forwardHead == null) {
+                client.reply(if (allowHttp) "200 Connection Established" else "200 Connection established")
+            } else {
+                remote.getOutputStream().write(forwardHead.toByteArray(Charsets.ISO_8859_1))
+            }
+            if (allowHttp) remote.soTimeout = MEDIA_TIMEOUT_MS
             client.soTimeout = 0
             client.tcpNoDelay = true
 
@@ -335,19 +349,19 @@ internal class TunnelServer(
     }
 
     private fun resolve(host: String): List<InetAddress>? = try {
-        if (host.contains(':') || IPV4_REGEX.matches(host)) {
-            // An IP literal: no lookup happens
-            listOf(InetAddress.getByName(host))
-        } else {
-            dns().lookup(host).orderLikeOkHttp(okHttpAddress(host))
-        }
+        dns().lookup(host).orderLikeOkHttp(okHttpAddress(host))
     } catch (_: Exception) {
         null
     }
 
     private fun connect(addresses: List<InetAddress>, port: Int): Socket? {
         addresses.forEachIndexed { index, address ->
-            val socket = Socket()
+            val socket = Socket(Proxy.NO_PROXY)
+            sockets += socket
+            if (executor.isShutdown) {
+                socket.closeTracked()
+                return null
+            }
             try {
                 socket.tcpNoDelay = true
                 // Don't wait long on one family if the other may work, as OkHttp's fast fallback wouldn't
@@ -355,7 +369,7 @@ internal class TunnelServer(
                 socket.connect(InetSocketAddress(address, port), timeout)
                 return socket
             } catch (_: IOException) {
-                socket.closeQuietly()
+                socket.closeTracked()
             }
         }
         return null
@@ -378,7 +392,7 @@ internal class TunnelServer(
                     output.write(buffer, 0, read)
                 }
                 to.shutdownOutput()
-                if (finished.incrementAndGet() == 2) closeBoth()
+                if ((allowHttp && from === upstream) || finished.incrementAndGet() == 2) closeBoth()
             } catch (_: IOException) {
                 closeBoth()
             }
@@ -411,9 +425,9 @@ internal class TunnelServer(
 
     override fun close() {
         serverSocket.closeQuietly()
+        executor.shutdown()
         sockets.forEach { it.closeQuietly() }
         sockets.clear()
-        executor.shutdown()
     }
 
     companion object {
@@ -421,18 +435,18 @@ internal class TunnelServer(
 
         // Well above the 32 connections Chromium opens to one proxy by default
         private const val MAX_CONNECTIONS = 128
+        private const val MEDIA_TIMEOUT_MS = 120_000
         private const val HEADER_TIMEOUT_MS = 10_000
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val FALLBACK_CONNECT_TIMEOUT_MS = 3_000
         private const val MAX_HEADER_SIZE = 16 * 1024
         private const val BUFFER_SIZE = 16 * 1024
-        private val IPV4_REGEX = Regex("""\d{1,3}(\.\d{1,3}){3}""")
 
         /**
          * Reads a request head byte by byte, so that nothing past it is consumed, and returns the host and port of a
-         * `CONNECT host:port HTTP/1.1` request, or null for anything else.
+         * `CONNECT host:port HTTP/1.1` request or an absolute-form HTTP request when enabled.
          */
-        private fun InputStream.readConnectTarget(): Pair<String, Int>? {
+        private fun InputStream.readProxyRequest(allowHttp: Boolean): ProxyRequest? {
             val head = StringBuilder()
             while (!head.endsWith("\r\n\r\n")) {
                 val byte = read()
@@ -441,22 +455,19 @@ internal class TunnelServer(
             }
 
             val parts = head.substring(0, head.indexOf("\r\n")).split(' ')
-            if (parts.size != 3 || parts[0] != "CONNECT") return null
+            if (parts.size != 3 || parts[2] !in listOf("HTTP/1.0", "HTTP/1.1")) return null
+            if (parts[0] != "CONNECT") {
+                if (!allowHttp) return null
+                return forwardHttpRequest(parts[0], parts[1], parts[2], head.toString())
+            }
 
             val authority = parts[1]
             val separator = authority.lastIndexOf(':')
             if (separator <= 0) return null
             val host = authority.substring(0, separator).removePrefix("[").removeSuffix("]")
             val port = authority.substring(separator + 1).toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
-            return host to port
+            return ProxyRequest(host, port)
         }
-
-        /**
-         * Whether the address is the device's own or only reachable from its link. The WebView never needs the proxy
-         * for those: Chromium already goes direct to loopback addresses.
-         */
-        private fun InetAddress.isOnDevice() =
-            isLoopbackAddress || isAnyLocalAddress || isLinkLocalAddress || isMulticastAddress
 
         private fun Closeable.closeQuietly() {
             try {
@@ -466,6 +477,10 @@ internal class TunnelServer(
         }
     }
 }
+
+// Other apps can reach a loopback listener too. Never relay traffic back to the device.
+internal fun InetAddress.isOnDevice() =
+    isLoopbackAddress || isAnyLocalAddress || isLinkLocalAddress || isMulticastAddress
 
 /**
  * Orders the addresses so the connection is made over the address family OkHttp uses for the host: the one it

@@ -8,7 +8,6 @@ import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.parseAs
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
-import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -23,7 +22,6 @@ class KavitaApi(private val client: OkHttpClient, interceptor: KavitaInterceptor
     private val json: Json by injectLazy()
 
     private val authClient = client.newBuilder()
-        .dns(Dns.SYSTEM)
         .addInterceptor(interceptor)
         .build()
 

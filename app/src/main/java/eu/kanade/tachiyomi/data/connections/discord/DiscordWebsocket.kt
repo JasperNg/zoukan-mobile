@@ -5,6 +5,7 @@
 // https://github.com/saikou-app/saikou
 package eu.kanade.tachiyomi.data.connections.discord
 
+import eu.kanade.tachiyomi.network.NetworkHelper
 import exh.log.xLogE
 import exh.log.xLogW
 import kotlinx.coroutines.CoroutineDispatcher
@@ -20,12 +21,14 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
-import okhttp3.OkHttpClient
+import okhttp3.CookieJar
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import timber.log.Timber
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.seconds
@@ -61,11 +64,14 @@ open class DiscordWebSocketImpl(
     companion object {
         private const val TAG = "DiscordWebSocket"
 
-        private val client = OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .writeTimeout(10, TimeUnit.SECONDS)
-            .build()
+        private val client by lazy {
+            Injekt.get<NetworkHelper>().client.newBuilder()
+                .cookieJar(CookieJar.NO_COOKIES)
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(10, TimeUnit.SECONDS)
+                .writeTimeout(10, TimeUnit.SECONDS)
+                .build()
+        }
 
         // KMK -->
         /** Ends the session right away. With other codes Discord keeps it for a few minutes to be resumed. */
