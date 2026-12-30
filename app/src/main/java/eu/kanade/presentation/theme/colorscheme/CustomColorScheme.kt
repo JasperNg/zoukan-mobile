@@ -133,7 +133,7 @@ class AndroidViewColorScheme(
     val btnBgColor: Int = surfaceTint
 
     @ColorInt
-    val dropdownBgColor: Int = surfaceContainerHighest
+    val dropdownBgColor: Int = surfaceContainer
 
     @ColorInt
     val dialogBgColor: Int = surfaceContainerHigh

@@ -19,7 +19,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -72,7 +71,6 @@ fun MangaCoverDialog(
 ) {
     // KMK -->
     val iconColor = contentColorFor(MaterialTheme.colorScheme.secondaryContainer)
-    val dropdownBgColor = MaterialTheme.colorScheme.surfaceVariant
     // KMK <--
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -151,9 +149,6 @@ fun MangaCoverDialog(
                                     expanded = expanded,
                                     onDismissRequest = { expanded = false },
                                     offset = DpOffset(8.dp, 0.dp),
-                                    // KMK -->
-                                    modifier = Modifier.background(dropdownBgColor),
-                                    // KMK <--
                                 ) {
                                     DropdownMenuItem(
                                         text = { Text(text = stringResource(MR.strings.action_edit)) },
@@ -161,11 +156,6 @@ fun MangaCoverDialog(
                                             onEditClick(EditCoverAction.EDIT)
                                             expanded = false
                                         },
-                                        // KMK -->
-                                        colors = MenuDefaults.itemColors().copy(
-                                            textColor = contentColorFor(dropdownBgColor),
-                                        ),
-                                        // KMK <--
                                     )
                                     DropdownMenuItem(
                                         text = { Text(text = stringResource(MR.strings.action_delete)) },
@@ -173,11 +163,6 @@ fun MangaCoverDialog(
                                             onEditClick(EditCoverAction.DELETE)
                                             expanded = false
                                         },
-                                        // KMK -->
-                                        colors = MenuDefaults.itemColors().copy(
-                                            textColor = contentColorFor(dropdownBgColor),
-                                        ),
-                                        // KMK <--
                                     )
                                 }
                             }

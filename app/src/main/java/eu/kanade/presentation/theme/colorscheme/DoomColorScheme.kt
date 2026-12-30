@@ -1,7 +1,6 @@
 package eu.kanade.presentation.theme.colorscheme
 
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -33,9 +32,14 @@ internal object DoomColorScheme : BaseColorScheme() {
         background = Color(0xFF1B1B1B),
         onBackground = Color(0xFFFFFFFF),
         surface = Color(0xFF1B1B1B),
+        surfaceContainerLowest = Color(0xFF1B1B1B),
+        surfaceContainerLow = Color(0xFF1B1B1B),
+        surfaceContainer = Color(0xFF222222),
+        surfaceContainerHigh = Color(0xFF282828),
+        surfaceContainerHighest = Color(0xFF303030),
         onSurface = Color(0xFFFFFFFF),
         surfaceVariant = Color(0xFF303030),
-        onSurfaceVariant = Color(0xFFD8FFFFFF),
+        onSurfaceVariant = Color(0xD8FFFFFF),
         surfaceTint = Color(0xFFFF0000),
         inverseSurface = Color(0xFFFAFAFA),
         inverseOnSurface = Color(0xFF313131),
@@ -43,7 +47,8 @@ internal object DoomColorScheme : BaseColorScheme() {
         inversePrimary = Color(0xFF6D0D0B),
     )
 
-    override val lightScheme = lightColorScheme(
+    // This palette uses a dark surface in both modes.
+    override val lightScheme = darkColorScheme(
         primary = Color(0xFFFF0000),
         onPrimary = Color(0xFFFFFFFF),
         primaryContainer = Color(0xFFFF0000),
@@ -60,9 +65,14 @@ internal object DoomColorScheme : BaseColorScheme() {
         background = Color(0xFF212121),
         onBackground = Color(0xFFFFFFFF),
         surface = Color(0xFF212121),
+        surfaceContainerLowest = Color(0xFF212121),
+        surfaceContainerLow = Color(0xFF212121),
+        surfaceContainer = Color(0xFF2A2A2A),
+        surfaceContainerHigh = Color(0xFF333333),
+        surfaceContainerHighest = Color(0xFF4D4D4D),
         onSurface = Color(0xFFFFFFFF),
         surfaceVariant = Color(0xFF4D4D4D),
-        onSurfaceVariant = Color(0xFFD849454E),
+        onSurfaceVariant = Color(0xD8FFFFFF),
         surfaceTint = Color(0xFFFF0000), // Assuming 'surfaceTint' maps to 'doom_primary' or similar
         inverseSurface = Color(0xFF424242),
         inverseOnSurface = Color(0xFFFAFAFA),

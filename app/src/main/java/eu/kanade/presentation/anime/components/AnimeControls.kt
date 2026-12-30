@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,12 +28,14 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -159,6 +162,26 @@ internal fun AnimeSearchBar(
 }
 
 @Composable
+internal fun AnimeModalBottomSheet(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    sheetState: SheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    // Material3 derives both system bar icon styles from the sheet content color.
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+        sheetState = sheetState,
+        containerColor = colors.surfaceContainerLow,
+        contentColor = colors.onSurface,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = colors.onSurfaceVariant) },
+        content = content,
+    )
+}
+
+@Composable
 internal fun rememberAnimeSheetState(canDismiss: () -> Boolean = { true }) = rememberBottomSheetState(
     initialValue = SheetValue.Hidden,
     enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
@@ -169,7 +192,7 @@ internal fun rememberAnimeSheetState(canDismiss: () -> Boolean = { true }) = rem
 internal fun AnimeSettingsSheet(tag: String, onDismiss: () -> Unit, content: @Composable (Int) -> Unit) {
     val pager = rememberPagerState { 3 }
     val scope = rememberCoroutineScope()
-    ModalBottomSheet(
+    AnimeModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberAnimeSheetState(),
         modifier = Modifier.testTag(tag),

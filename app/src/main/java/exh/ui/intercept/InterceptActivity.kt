@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.online.UrlImportableSource
@@ -26,6 +25,7 @@ import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.view.setComposeContent
+import eu.kanade.tachiyomi.widget.materialdialogs.ThemedAlertDialogBuilder
 import exh.GalleryAddEvent
 import exh.GalleryAdder
 import kotlinx.coroutines.Job
@@ -143,7 +143,7 @@ class InterceptActivity : BaseActivity() {
                         )
                     }
                     is InterceptResult.Failure -> {
-                        MaterialAlertDialogBuilder(this)
+                        ThemedAlertDialogBuilder(this)
                             .setTitle(MR.strings.chapter_error.getString(this))
                             .setMessage(stringResource(SYMR.strings.could_not_open_entry, it.reason))
                             .setPositiveButton(MR.strings.action_ok.getString(this), null)
@@ -185,7 +185,7 @@ class InterceptActivity : BaseActivity() {
             val sources = galleryAdder.pickSource(gallery)
             if (sources.size > 1) {
                 withUIContext {
-                    MaterialAlertDialogBuilder(this@InterceptActivity)
+                    ThemedAlertDialogBuilder(this@InterceptActivity)
                         .setTitle(MR.strings.label_sources.getString(this@InterceptActivity))
                         .setSingleChoiceItems(sources.map { it.toString() }.toTypedArray(), 0) { dialog, index ->
                             dialog.dismiss()

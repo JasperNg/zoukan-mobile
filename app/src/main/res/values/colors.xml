@@ -4,4 +4,14 @@
     <color name="ic_launcher">#7C3AED</color>
     <color name="splash">@color/tachiyomi_surface</color>
     <!-- /KMK -->
+
+    <color name="cloudflare_surfaceContainer">#E9ECF1</color>
+    <color name="cloudflare_surfaceContainerHigh">#E3E6EC</color>
+    <color name="sapphire_surfaceContainer">#F1F8FE</color>
+    <color name="sapphire_surfaceContainerHigh">#E3F2FD</color>
+    <color name="matrix_surfaceContainer">#060606</color>
+    <color name="matrix_surfaceContainerHigh">#0C0C0C</color>
+    <color name="dark_popup_onSurfaceVariant">#D8FFFFFF</color>
+    <color name="doom_surfaceContainer">#2A2A2A</color>
+    <color name="doom_surfaceContainerHigh">#333333</color>
 </resources>

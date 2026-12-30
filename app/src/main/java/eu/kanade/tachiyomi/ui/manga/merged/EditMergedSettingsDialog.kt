@@ -22,11 +22,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import eu.kanade.presentation.theme.colorscheme.AndroidViewColorScheme
 import eu.kanade.tachiyomi.databinding.EditMergedSettingsDialogBinding
 import eu.kanade.tachiyomi.ui.manga.MergedMangaData
 import eu.kanade.tachiyomi.util.system.toast
+import eu.kanade.tachiyomi.widget.materialdialogs.ThemedAlertDialogBuilder
 import exh.source.MERGED_SOURCE_ID
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MergedMangaReference
@@ -37,6 +37,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 @Stable
 class EditMergedSettingsState(
     private val context: Context,
+    private val colorScheme: AndroidViewColorScheme,
     private val onDeleteClick: (MergedMangaReference) -> Unit,
     private val onDismissRequest: () -> Unit,
     private val onPositiveClick: (List<MergedMangaReference>) -> Unit,
@@ -54,9 +55,6 @@ class EditMergedSettingsState(
         binding: EditMergedSettingsDialogBinding,
         mergedManga: List<Manga>,
         mergedReferences: List<MergedMangaReference>,
-        // KMK -->
-        colorScheme: AndroidViewColorScheme,
-        // KMK <--
     ) {
         if (mergedReferences.isEmpty() || mergedReferences.size == 1) {
             context.toast(SYMR.strings.merged_references_invalid)
@@ -120,7 +118,7 @@ class EditMergedSettingsState(
         val mergedMangaAdapter = mergedMangaAdapter ?: return
         val mergeMangaReference = mergedMangaAdapter.currentItems.getOrNull(position)?.mergedMangaReference ?: return
 
-        MaterialAlertDialogBuilder(context)
+        ThemedAlertDialogBuilder(context, colorScheme)
             .setTitle(SYMR.strings.delete_merged_entry.getString(context))
             .setMessage(SYMR.strings.delete_merged_entry_desc.getString(context))
             .setPositiveButton(MR.strings.action_ok.getString(context)) { _, _ ->
@@ -132,7 +130,7 @@ class EditMergedSettingsState(
     }
 
     override fun onToggleChapterUpdatesClicked(position: Int) {
-        MaterialAlertDialogBuilder(context)
+        ThemedAlertDialogBuilder(context, colorScheme)
             .setTitle(SYMR.strings.chapter_updates_merged_entry.getString(context))
             .setMessage(SYMR.strings.chapter_updates_merged_entry_desc.getString(context))
             .setPositiveButton(MR.strings.action_ok.getString(context)) { _, _ ->
@@ -162,7 +160,7 @@ class EditMergedSettingsState(
     }
 
     override fun onToggleChapterDownloadsClicked(position: Int) {
-        MaterialAlertDialogBuilder(context)
+        ThemedAlertDialogBuilder(context, colorScheme)
             .setTitle(SYMR.strings.download_merged_entry.getString(context))
             .setMessage(SYMR.strings.download_merged_entry_desc.getString(context))
             .setPositiveButton(MR.strings.action_ok.getString(context)) { _, _ ->
@@ -215,6 +213,7 @@ fun EditMergedSettingsDialog(
     val state = remember {
         EditMergedSettingsState(
             context,
+            colorScheme,
             onDeleteClick,
             onDismissRequest,
             onPositiveClick,
@@ -249,9 +248,6 @@ fun EditMergedSettingsDialog(
                             binding,
                             mergedData.manga.values.toList(),
                             mergedData.references,
-                            // KMK -->
-                            colorScheme,
-                            // KMK <--
                         )
                         binding.root
                     },

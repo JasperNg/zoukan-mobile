@@ -544,6 +544,11 @@
         <item name="android:colorBackground">@color/cloudflare_background</item>
         <item name="colorOnBackground">@color/cloudflare_onBackground</item>
         <item name="colorSurface">@color/cloudflare_surface</item>
+        <item name="colorSurfaceContainerLowest">@color/cloudflare_surface</item>
+        <item name="colorSurfaceContainerLow">@color/cloudflare_surface</item>
+        <item name="colorSurfaceContainer">@color/cloudflare_surfaceContainer</item>
+        <item name="colorSurfaceContainerHigh">@color/cloudflare_surfaceContainerHigh</item>
+        <item name="colorSurfaceContainerHighest">@color/cloudflare_surfaceVariant</item>
         <item name="colorOnSurface">@color/cloudflare_onSurface</item>
         <item name="colorSurfaceVariant">@color/cloudflare_surfaceVariant</item>
         <item name="colorOnSurfaceVariant">@color/cloudflare_onSurfaceVariant</item>
@@ -571,6 +576,11 @@
         <item name="android:colorBackground">@color/sapphire_background</item>
         <item name="colorOnBackground">@color/sapphire_onBackground</item>
         <item name="colorSurface">@color/sapphire_surface</item>
+        <item name="colorSurfaceContainerLowest">@color/sapphire_surface</item>
+        <item name="colorSurfaceContainerLow">@color/sapphire_surface</item>
+        <item name="colorSurfaceContainer">@color/sapphire_surfaceContainer</item>
+        <item name="colorSurfaceContainerHigh">@color/sapphire_surfaceContainerHigh</item>
+        <item name="colorSurfaceContainerHighest">@color/sapphire_surfaceVariant</item>
         <item name="colorOnSurface">@color/sapphire_onSurface</item>
         <item name="colorSurfaceVariant">@color/sapphire_surfaceVariant</item>
         <item name="colorOnSurfaceVariant">@color/sapphire_onSurfaceVariant</item>
@@ -582,6 +592,8 @@
 
     <!--== Doom Theme ==-->
     <style name="Theme.Tachiyomi.Doom">
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
         <!-- Theme Colors -->
         <item name="colorPrimary">@color/doom_primary</item>
         <item name="colorOnPrimary">@color/doom_onPrimary</item>
@@ -598,9 +610,14 @@
         <item name="android:colorBackground">@color/doom_background</item>
         <item name="colorOnBackground">@color/doom_onBackground</item>
         <item name="colorSurface">@color/doom_surface</item>
+        <item name="colorSurfaceContainerLowest">@color/doom_surface</item>
+        <item name="colorSurfaceContainerLow">@color/doom_surface</item>
+        <item name="colorSurfaceContainer">@color/doom_surfaceContainer</item>
+        <item name="colorSurfaceContainerHigh">@color/doom_surfaceContainerHigh</item>
+        <item name="colorSurfaceContainerHighest">@color/doom_surfaceVariant</item>
         <item name="colorOnSurface">@color/doom_onSurface</item>
         <item name="colorSurfaceVariant">@color/doom_surfaceVariant</item>
-        <item name="colorOnSurfaceVariant">@color/doom_onSurfaceVariant</item>
+        <item name="colorOnSurfaceVariant">@color/dark_popup_onSurfaceVariant</item>
         <item name="colorOutline">@color/doom_outline</item>
         <item name="colorOnSurfaceInverse">@color/doom_inverseOnSurface</item>
         <item name="colorSurfaceInverse">@color/doom_inverseSurface</item>
@@ -609,6 +626,8 @@
 
     <!--== Matrix Theme ==-->
     <style name="Theme.Tachiyomi.Matrix">
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
         <!-- Theme Colors -->
         <item name="colorPrimary">@color/matrix_primary</item>
         <item name="colorOnPrimary">@color/matrix_onPrimary</item>
@@ -625,9 +644,14 @@
         <item name="android:colorBackground">@color/matrix_background</item>
         <item name="colorOnBackground">@color/matrix_onBackground</item>
         <item name="colorSurface">@color/matrix_surface</item>
+        <item name="colorSurfaceContainerLowest">@color/matrix_surface</item>
+        <item name="colorSurfaceContainerLow">@color/matrix_surface</item>
+        <item name="colorSurfaceContainer">@color/matrix_surfaceContainer</item>
+        <item name="colorSurfaceContainerHigh">@color/matrix_surfaceContainerHigh</item>
+        <item name="colorSurfaceContainerHighest">@color/matrix_surfaceVariant</item>
         <item name="colorOnSurface">@color/matrix_onSurface</item>
         <item name="colorSurfaceVariant">@color/matrix_surfaceVariant</item>
-        <item name="colorOnSurfaceVariant">@color/matrix_onSurfaceVariant</item>
+        <item name="colorOnSurfaceVariant">@color/dark_popup_onSurfaceVariant</item>
         <item name="colorOutline">@color/matrix_outline</item>
         <item name="colorOnSurfaceInverse">@color/matrix_inverseOnSurface</item>
         <item name="colorSurfaceInverse">@color/matrix_inverseSurface</item>

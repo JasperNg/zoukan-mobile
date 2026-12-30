@@ -1,12 +1,5 @@
 package eu.kanade.tachiyomi.widget.materialdialogs
 
-import android.content.Context
-import android.graphics.Canvas
-import android.graphics.ColorFilter
-import android.graphics.Paint
-import android.graphics.PixelFormat
-import android.graphics.RectF
-import android.graphics.drawable.Drawable
 import android.view.LayoutInflater
 import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
@@ -17,8 +10,7 @@ import eu.kanade.presentation.theme.colorscheme.AndroidViewColorScheme
 import eu.kanade.tachiyomi.databinding.DialogStubTextinputBinding
 
 // KMK -->
-@Suppress("UnusedReceiverParameter")
-fun MaterialAlertDialogBuilder.binding(context: Context): DialogStubTextinputBinding {
+fun MaterialAlertDialogBuilder.binding(): DialogStubTextinputBinding {
     return DialogStubTextinputBinding.inflate(LayoutInflater.from(context))
 }
 
@@ -75,41 +67,10 @@ fun DialogStubTextinputBinding.setColors(colorScheme: AndroidViewColorScheme): D
     colorScheme.setTextInputLayoutColor(textInputLayout)
     colorScheme.setEditTextColor(textInputEdit)
 
-    alertTitle.setTextColor(colorScheme.textColor)
+    alertTitle.setTextColor(colorScheme.onSurface)
     positiveButton.setTextColor(colorScheme.iconColor)
     negativeButton.setTextColor(colorScheme.iconColor)
 
-    root.background = RoundedCornerDrawable(color = colorScheme.dialogBgColor)
-
     return this
-}
-
-class RoundedCornerDrawable(val color: Int, private val cornerRadius: Float = 72f) : Drawable() {
-
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-
-    override fun draw(canvas: Canvas) {
-        val bounds = bounds
-        paint.color = color
-        canvas.drawRoundRect(
-            RectF(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat()),
-            cornerRadius,
-            cornerRadius,
-            paint,
-        )
-    }
-
-    override fun setAlpha(alpha: Int) {
-        paint.alpha = alpha
-    }
-
-    @Deprecated("Deprecated in Java", ReplaceWith("PixelFormat.TRANSLUCENT", "android.graphics.PixelFormat"))
-    override fun getOpacity(): Int {
-        return PixelFormat.TRANSLUCENT
-    }
-
-    override fun setColorFilter(colorFilter: ColorFilter?) {
-        paint.colorFilter = colorFilter
-    }
 }
 // KMK <--

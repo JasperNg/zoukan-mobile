@@ -1,7 +1,6 @@
 package eu.kanade.presentation.theme.colorscheme
 
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -33,9 +32,14 @@ internal object MatrixColorScheme : BaseColorScheme() {
         background = Color(0xFF111111),
         onBackground = Color(0xFFFFFFFF),
         surface = Color(0xFF111111),
+        surfaceContainerLowest = Color(0xFF111111),
+        surfaceContainerLow = Color(0xFF111111),
+        surfaceContainer = Color(0xFF171717),
+        surfaceContainerHigh = Color(0xFF1B1B1B),
+        surfaceContainerHighest = Color(0xFF212121),
         onSurface = Color(0xFFFFFFFF),
         surfaceVariant = Color(0xFF212121),
-        onSurfaceVariant = Color(0xFFD8FFFFFF),
+        onSurfaceVariant = Color(0xD8FFFFFF),
         surfaceTint = Color(0xFF00FF00),
         inverseSurface = Color(0xFFFAFAFA),
         inverseOnSurface = Color(0xFF313131),
@@ -43,7 +47,8 @@ internal object MatrixColorScheme : BaseColorScheme() {
         inversePrimary = Color(0xFF007700),
     )
 
-    override val lightScheme = lightColorScheme(
+    // This palette uses a dark surface in both modes.
+    override val lightScheme = darkColorScheme(
         primary = Color(0xFF00FF00),
         onPrimary = Color(0xFF000000),
         primaryContainer = Color(0xFF00FF00),
@@ -59,9 +64,14 @@ internal object MatrixColorScheme : BaseColorScheme() {
         background = Color(0xFF000000),
         onBackground = Color(0xFFFFFFFF),
         surface = Color(0xFF000000),
+        surfaceContainerLowest = Color(0xFF000000),
+        surfaceContainerLow = Color(0xFF000000),
+        surfaceContainer = Color(0xFF060606),
+        surfaceContainerHigh = Color(0xFF0C0C0C),
+        surfaceContainerHighest = Color(0xFF111111),
         onSurface = Color(0xFFFFFFFF),
         surfaceVariant = Color(0xFF111111),
-        onSurfaceVariant = Color(0xFFD849454E),
+        onSurfaceVariant = Color(0xD8FFFFFF),
         surfaceTint = Color(0xFF00FF00),
         inverseSurface = Color(0xFF424242),
         inverseOnSurface = Color(0xFFFAFAFA),

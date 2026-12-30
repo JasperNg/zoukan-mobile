@@ -14,12 +14,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.anime.components.AnimeModalBottomSheet
 import eu.kanade.tachiyomi.anime.ui.browse.AnimeFeedScreenModel
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.util.system.LocaleHelper
@@ -40,7 +40,7 @@ internal fun AnimeFeedPicker(
 ) {
     val selected = state.selected
     val context = LocalContext.current
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    AnimeModalBottomSheet(onDismissRequest = onDismiss) {
         if (selected == null) {
             ListGroupHeader(stringResource(AYMR.strings.label_anime_sources))
             LazyColumn {
@@ -64,7 +64,7 @@ internal fun AnimeFeedPicker(
             ) { Text(selected.name, style = MaterialTheme.typography.titleMedium) }
             if (state.searches == null) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                return@ModalBottomSheet
+                return@AnimeModalBottomSheet
             }
             LazyColumn {
                 items(listOf(null) + state.searches) { search ->

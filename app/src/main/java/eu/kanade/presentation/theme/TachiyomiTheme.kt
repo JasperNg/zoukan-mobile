@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.materialkolor.DynamicMaterialExpressiveTheme
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.presentation.theme.colorscheme.BaseColorScheme
 import eu.kanade.presentation.theme.colorscheme.CatppuccinColorScheme
 import eu.kanade.presentation.theme.colorscheme.CloudflareColorScheme
@@ -35,6 +36,8 @@ import eu.kanade.presentation.theme.colorscheme.TealTurqoiseColorScheme
 import eu.kanade.presentation.theme.colorscheme.TidalWaveColorScheme
 import eu.kanade.presentation.theme.colorscheme.YinYangColorScheme
 import eu.kanade.presentation.theme.colorscheme.YotsubaColorScheme
+import eu.kanade.presentation.theme.colorscheme.withAmoledSurfaces
+import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -46,8 +49,9 @@ fun TachiyomiTheme(
 ) {
     val uiPreferences = Injekt.get<UiPreferences>()
     BaseTachiyomiTheme(
-        appTheme = appTheme ?: uiPreferences.appTheme.get(),
-        isAmoled = amoled ?: uiPreferences.themeDarkAmoled.get(),
+        appTheme = appTheme ?: uiPreferences.appTheme.collectAsState().value,
+        isAmoled = amoled ?: uiPreferences.themeDarkAmoled.collectAsState().value,
+        isDark = uiPreferences.themeMode.collectAsState().value.isDark(isSystemInDarkTheme()),
         content = content,
     )
 }
@@ -66,15 +70,23 @@ fun TachiyomiTheme(
         TachiyomiTheme(appTheme, amoled, content)
     } else {
         val uiPreferences = Injekt.get<UiPreferences>()
-        val isAmoled = amoled ?: uiPreferences.themeDarkAmoled.get()
+        val isDark = uiPreferences.themeMode.collectAsState().value.isDark(isSystemInDarkTheme())
+        val isAmoled = isDark && (amoled ?: uiPreferences.themeDarkAmoled.collectAsState().value)
         DynamicMaterialExpressiveTheme(
             seedColor = seedColor,
+            isDark = isDark,
             isAmoled = isAmoled,
             style = uiPreferences.themeCoverBasedStyle.get(),
             typography = typography,
             animate = true,
-            content = content,
-        )
+        ) {
+            if (isAmoled) {
+                val scheme = MaterialTheme.colorScheme
+                MaterialTheme(colorScheme = remember(scheme) { scheme.withAmoledSurfaces() }, content = content)
+            } else {
+                content()
+            }
+        }
     }
 }
 // KMK <--
@@ -84,16 +96,22 @@ fun TachiyomiPreviewTheme(
     appTheme: AppTheme = AppTheme.DEFAULT,
     isAmoled: Boolean = false,
     content: @Composable () -> Unit,
-) = BaseTachiyomiTheme(appTheme, isAmoled, content)
+) = BaseTachiyomiTheme(appTheme, isAmoled, isSystemInDarkTheme(), content)
+
+internal fun ThemeMode.isDark(systemDark: Boolean): Boolean = when (this) {
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+    ThemeMode.SYSTEM -> systemDark
+}
 
 @Composable
 private fun BaseTachiyomiTheme(
     appTheme: AppTheme,
     isAmoled: Boolean,
+    isDark: Boolean,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val isDark = isSystemInDarkTheme()
     MaterialExpressiveTheme(
         colorScheme = remember(appTheme, isDark, isAmoled) {
             getThemeColorScheme(
@@ -133,7 +151,6 @@ internal fun getThemeColorScheme(
     return colorScheme.getColorScheme(
         isDark = isDark,
         isAmoled = isAmoled,
-        overrideDarkSurfaceContainers = appTheme != AppTheme.MONET,
     )
 }
 

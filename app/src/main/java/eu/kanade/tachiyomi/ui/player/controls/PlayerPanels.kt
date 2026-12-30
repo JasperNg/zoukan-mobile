@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.player.components.PlayerPopupContent
 import eu.kanade.tachiyomi.ui.player.DebandSettings
 import eu.kanade.tachiyomi.ui.player.Debanding
 import eu.kanade.tachiyomi.ui.player.Panels
@@ -120,81 +121,83 @@ fun PlayerPanels(
         },
         modifier = modifier,
     ) { currentPanel ->
-        when (currentPanel) {
-            Panels.None -> {
-                Box(Modifier.fillMaxHeight())
-            }
-            Panels.SubtitleSettings -> {
-                SubtitleSettingsPanel(
-                    onDismissRequest = onDismissRequest,
-                    isBold = isBold,
-                    isItalic = isItalic,
-                    justify = subJustify,
-                    font = subFont,
-                    fontList = subFontList,
-                    fontSize = subFontSize,
-                    borderStyle = subBorderStyle,
-                    borderSize = subBorderSize,
-                    shadowOffset = subShadowOffset,
-                    onIsBoldChange = onSubBoldChange,
-                    onIsItalicChange = onSubItalicChange,
-                    onJustificationChange = onSubJustifyChange,
-                    onFontChange = onSubFontChange,
-                    onFontSizeChange = onSubFontSizeChange,
-                    onBorderStyleChange = onSubBorderStyleChange,
-                    onBorderSizeChange = onSubBorderSizeChange,
-                    onShadowOffsetChange = onSubShadowOffsetChange,
-                    onTypographyReset = onSubtitleSettingsReset,
-                    currentColorType = subColor,
-                    currentSubtitleColor = currentSubtitleColor,
-                    onColorChange = onSubColorChange,
-                    onColorReset = onSubColorReset,
-                    onColorTypeChange = onSubColorTypeChange,
-                    overrideAssSubs = overrideAssSubs,
-                    subScale = subScale,
-                    subPos = subPos,
-                    onOverrideAssSubsChange = onOverrideAssSubsChange,
-                    onSubScaleChange = onSubScaleChange,
-                    onSubPosChange = onSubPosChange,
-                    onMiscReset = onSubtitleMiscReset,
-                    modifier = Modifier,
-                )
-            }
-            Panels.SubtitleDelay -> {
-                SubtitleDelayPanel(
-                    delayMs = subDelayMsPrimary,
-                    secondaryDelayMs = subDelayMsSecondary,
-                    speed = subSpeed,
-                    onSpeedChange = onSubSpeedChange,
-                    onDelayChange = onSubDelayPrimaryChange,
-                    onSecondaryDelayChange = onSubDelaySecondaryChange,
-                    onApply = onSubDelayApply,
-                    onReset = onSubDelayReset,
-                    onDismissRequest = onDismissRequest,
-                )
-            }
-            Panels.AudioDelay -> {
-                AudioDelayPanel(
-                    delayMs = audioDelayMs,
-                    onDelayChange = onAudioDelayChange,
-                    onApply = onAudioDelayApply,
-                    onReset = onAudioDelayReset,
-                    onDismissRequest = onDismissRequest,
-                )
-            }
-            Panels.VideoFilters -> {
-                VideoSettingsPanel(
-                    onDismissRequest = onDismissRequest,
-                    onVideoFilterChange = onVideoFilterChange,
-                    deband = deband,
-                    onDebandChange = onDebandChange,
-                    debandSettings = debandSettings,
-                    onDebandSettingsChange = onDebandSettingsChange,
-                    onDebandReset = onDebandReset,
-                    isGpuNextEnabled = isGpuNextEnabled,
-                    filterValue = filterValue,
-                    onFilterReset = onFilterReset,
-                )
+        PlayerPopupContent {
+            when (currentPanel) {
+                Panels.None -> {
+                    Box(Modifier.fillMaxHeight())
+                }
+                Panels.SubtitleSettings -> {
+                    SubtitleSettingsPanel(
+                        onDismissRequest = onDismissRequest,
+                        isBold = isBold,
+                        isItalic = isItalic,
+                        justify = subJustify,
+                        font = subFont,
+                        fontList = subFontList,
+                        fontSize = subFontSize,
+                        borderStyle = subBorderStyle,
+                        borderSize = subBorderSize,
+                        shadowOffset = subShadowOffset,
+                        onIsBoldChange = onSubBoldChange,
+                        onIsItalicChange = onSubItalicChange,
+                        onJustificationChange = onSubJustifyChange,
+                        onFontChange = onSubFontChange,
+                        onFontSizeChange = onSubFontSizeChange,
+                        onBorderStyleChange = onSubBorderStyleChange,
+                        onBorderSizeChange = onSubBorderSizeChange,
+                        onShadowOffsetChange = onSubShadowOffsetChange,
+                        onTypographyReset = onSubtitleSettingsReset,
+                        currentColorType = subColor,
+                        currentSubtitleColor = currentSubtitleColor,
+                        onColorChange = onSubColorChange,
+                        onColorReset = onSubColorReset,
+                        onColorTypeChange = onSubColorTypeChange,
+                        overrideAssSubs = overrideAssSubs,
+                        subScale = subScale,
+                        subPos = subPos,
+                        onOverrideAssSubsChange = onOverrideAssSubsChange,
+                        onSubScaleChange = onSubScaleChange,
+                        onSubPosChange = onSubPosChange,
+                        onMiscReset = onSubtitleMiscReset,
+                        modifier = Modifier,
+                    )
+                }
+                Panels.SubtitleDelay -> {
+                    SubtitleDelayPanel(
+                        delayMs = subDelayMsPrimary,
+                        secondaryDelayMs = subDelayMsSecondary,
+                        speed = subSpeed,
+                        onSpeedChange = onSubSpeedChange,
+                        onDelayChange = onSubDelayPrimaryChange,
+                        onSecondaryDelayChange = onSubDelaySecondaryChange,
+                        onApply = onSubDelayApply,
+                        onReset = onSubDelayReset,
+                        onDismissRequest = onDismissRequest,
+                    )
+                }
+                Panels.AudioDelay -> {
+                    AudioDelayPanel(
+                        delayMs = audioDelayMs,
+                        onDelayChange = onAudioDelayChange,
+                        onApply = onAudioDelayApply,
+                        onReset = onAudioDelayReset,
+                        onDismissRequest = onDismissRequest,
+                    )
+                }
+                Panels.VideoFilters -> {
+                    VideoSettingsPanel(
+                        onDismissRequest = onDismissRequest,
+                        onVideoFilterChange = onVideoFilterChange,
+                        deband = deband,
+                        onDebandChange = onDebandChange,
+                        debandSettings = debandSettings,
+                        onDebandSettingsChange = onDebandSettingsChange,
+                        onDebandReset = onDebandReset,
+                        isGpuNextEnabled = isGpuNextEnabled,
+                        filterValue = filterValue,
+                        onFilterReset = onFilterReset,
+                    )
+                }
             }
         }
     }
@@ -206,6 +209,7 @@ val panelCardsColors: @Composable () -> CardColors = {
 
     val colors = CardDefaults.cardColors()
     colors.copy(
+        contentColor = MaterialTheme.colorScheme.onSurface,
         containerColor = MaterialTheme.colorScheme.surface.copy(playerPreferences.panelOpacity().get() / 100f),
         disabledContainerColor = MaterialTheme.colorScheme.surfaceDim.copy(
             playerPreferences.panelOpacity().get() / 100f,

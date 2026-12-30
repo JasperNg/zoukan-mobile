@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.anime.components.AnimeModalBottomSheet
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import tachiyomi.i18n.MR
@@ -33,7 +33,7 @@ internal fun AnimeLanguageSheet(
     onToggleSource: (Long) -> Unit = {},
 ) {
     val context = LocalContext.current
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    AnimeModalBottomSheet(onDismissRequest = onDismiss) {
         ListGroupHeader(stringResource(MR.strings.action_filter))
         val grouped = remember(sources) { sources.groupBy { it.lang } }
         LazyColumn {

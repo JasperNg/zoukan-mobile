@@ -37,7 +37,6 @@ import coil3.request.transformations
 import coil3.transform.RoundedCornersTransformation
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.SpinnerAdapter
 import eu.kanade.presentation.manga.components.RatioSwitchToPanorama
@@ -52,6 +51,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.util.lang.chop
 import eu.kanade.tachiyomi.util.system.dpToPx
 import eu.kanade.tachiyomi.util.system.toast
+import eu.kanade.tachiyomi.widget.materialdialogs.ThemedAlertDialogBuilder
 import eu.kanade.tachiyomi.widget.materialdialogs.binding
 import eu.kanade.tachiyomi.widget.materialdialogs.dismissDialog
 import eu.kanade.tachiyomi.widget.materialdialogs.setColors
@@ -273,7 +273,7 @@ private fun onViewCreated(
         // KMK <--
     )
 
-    binding.status.adapter = statusAdapter
+    statusAdapter.attachTo(binding.status)
     if (manga.status != manga.ogStatus) {
         binding.status.setSelection(
             when (manga.status.toInt()) {
@@ -551,8 +551,8 @@ private fun ChipGroup.setChips(
             // KMK -->
             var dialog: AlertDialog? = null
 
-            val builder = MaterialAlertDialogBuilder(context)
-            val binding = builder.binding(context)
+            val builder = ThemedAlertDialogBuilder(context, colorScheme)
+            val binding = builder.binding()
                 .setTitle(SYMR.strings.add_tags.getString(context))
                 .setHint(SYMR.strings.multi_tags_comma_separated.getString(context))
                 .setPositiveButton(MR.strings.action_ok.getString(context)) {

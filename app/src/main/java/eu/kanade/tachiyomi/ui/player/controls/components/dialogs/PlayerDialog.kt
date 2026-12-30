@@ -13,6 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import eu.kanade.presentation.components.DialogSystemBars
+import eu.kanade.presentation.player.components.PlayerPopupContent
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.i18n.stringResource
@@ -40,31 +42,34 @@ fun PlayerDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier.fillMaxWidth(),
-            tonalElevation = 1.dp,
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+        DialogSystemBars()
+        PlayerPopupContent {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
 
-                content?.invoke()
+                    content?.invoke()
 
-                if (onConfirmRequest != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        TextButton(onClick = onDismissRequest) {
-                            Text(stringResource(MR.strings.action_cancel))
-                        }
+                    if (onConfirmRequest != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            TextButton(onClick = onDismissRequest) {
+                                Text(stringResource(MR.strings.action_cancel))
+                            }
 
-                        TextButton(onClick = onConfirm) {
-                            Text(stringResource(MR.strings.action_ok))
+                            TextButton(onClick = onConfirm) {
+                                Text(stringResource(MR.strings.action_ok))
+                            }
                         }
                     }
                 }

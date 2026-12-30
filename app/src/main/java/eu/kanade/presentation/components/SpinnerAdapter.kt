@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import android.widget.Spinner
 import android.widget.TextView
 import androidx.annotation.LayoutRes
 import eu.kanade.presentation.theme.colorscheme.AndroidViewColorScheme
@@ -17,6 +18,11 @@ internal class SpinnerAdapter(
     val colorScheme: AndroidViewColorScheme,
 ) : ArrayAdapter<String>(context, resource, objects) {
     private val mInflater = LayoutInflater.from(context)
+
+    fun attachTo(spinner: Spinner) {
+        spinner.adapter = this
+        spinner.popupBackground?.mutate()?.setTint(colorScheme.dropdownBgColor)
+    }
 
     override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
         return createViewFromResource(mInflater, position, convertView, parent, resource)

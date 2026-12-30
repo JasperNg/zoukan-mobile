@@ -217,7 +217,8 @@ fun TimePickerDialog(
     ) {
         Surface(
             shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surface,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = modifier.padding(MaterialTheme.padding.medium),
         ) {
             Column(

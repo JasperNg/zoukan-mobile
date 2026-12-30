@@ -64,7 +64,7 @@ class EditMergedSettingsHeaderAdapter(
                 colorScheme,
                 // KMK <--
             )
-            binding.dedupeModeSpinner.adapter = dedupeAdapter
+            dedupeAdapter.attachTo(binding.dedupeModeSpinner)
             state.mergeReference?.let {
                 binding.dedupeModeSpinner.setSelection(
                     when (it.chapterSortMode) {
@@ -120,7 +120,7 @@ class EditMergedSettingsHeaderAdapter(
                 colorScheme,
                 // KMK <--
             )
-            binding.mangaInfoSpinner.adapter = mangaInfoAdapter
+            mangaInfoAdapter.attachTo(binding.mangaInfoSpinner)
 
             mergedMangas.indexOfFirst { it.second.isInfoManga }.let {
                 if (it != -1) {
