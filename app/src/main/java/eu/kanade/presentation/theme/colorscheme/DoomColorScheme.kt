@@ -18,15 +18,15 @@ internal object DoomColorScheme : BaseColorScheme() {
 
     override val darkScheme = darkColorScheme(
         primary = Color(0xFFFF0000),
-        onPrimary = Color(0xFFFAFAFA),
+        onPrimary = Color(0xFF111111),
         primaryContainer = Color(0xFFFF0000),
         onPrimaryContainer = Color(0xFFFAFAFA),
         secondary = Color(0xFFFF0000),
-        onSecondary = Color(0xFFFAFAFA),
+        onSecondary = Color(0xFF111111),
         secondaryContainer = Color(0xFFFF0000),
         onSecondaryContainer = Color(0xFFFAFAFA),
         tertiary = Color(0xFFBFBFBF),
-        onTertiary = Color(0xFFFF0000),
+        onTertiary = Color(0xFF790000),
         tertiaryContainer = Color(0xFFBFBFBF),
         onTertiaryContainer = Color(0xFFFF0000),
         background = Color(0xFF1B1B1B),
@@ -50,16 +50,16 @@ internal object DoomColorScheme : BaseColorScheme() {
     // This palette uses a dark surface in both modes.
     override val lightScheme = darkColorScheme(
         primary = Color(0xFFFF0000),
-        onPrimary = Color(0xFFFFFFFF),
+        onPrimary = Color(0xFF111111),
         primaryContainer = Color(0xFFFF0000),
         onPrimaryContainer = Color(0xFFFFFFFF),
         inversePrimary = Color(0xFF6D0D0B), // Assuming 'inversePrimary' maps to 'doom_primaryInverse'
         secondary = Color(0xFFFF0000),
-        onSecondary = Color(0xFFFFFFFF),
+        onSecondary = Color(0xFF111111),
         secondaryContainer = Color(0xFFFF0000),
         onSecondaryContainer = Color(0xFFFFFFFF),
         tertiary = Color(0xFFBFBFBF),
-        onTertiary = Color(0xFFFF0000),
+        onTertiary = Color(0xFF790000),
         tertiaryContainer = Color(0xFFBFBFBF),
         onTertiaryContainer = Color(0xFFFF0000),
         background = Color(0xFF212121),

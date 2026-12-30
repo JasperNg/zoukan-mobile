@@ -18,15 +18,15 @@ internal object MatrixColorScheme : BaseColorScheme() {
 
     override val darkScheme = darkColorScheme(
         primary = Color(0xFF00FF00),
-        onPrimary = Color(0xFFFAFAFA),
+        onPrimary = Color(0xFF000000),
         primaryContainer = Color(0xFF00FF00),
         onPrimaryContainer = Color(0xFFFAFAFA),
         secondary = Color(0xFF00FF00),
-        onSecondary = Color(0xFFFAFAFA),
+        onSecondary = Color(0xFF000000),
         secondaryContainer = Color(0xFF00FF00),
         onSecondaryContainer = Color(0xFFFAFAFA),
         tertiary = Color(0xFFFFFFFF),
-        onTertiary = Color(0xFF00FF00),
+        onTertiary = Color(0xFF006B00),
         tertiaryContainer = Color(0xFFFFFFFF),
         onTertiaryContainer = Color(0xFF00FF00),
         background = Color(0xFF111111),

@@ -10,15 +10,15 @@
 -->
 <resources>
     <color name="cloudflare_primary">#F38020</color>
-    <color name="cloudflare_onPrimary">#EFF2F5</color>
+    <color name="cloudflare_onPrimary">#1B1B22</color>
     <color name="cloudflare_primaryContainer">#F38020</color>
     <color name="cloudflare_onPrimaryContainer">#EFF2F5</color>
     <color name="cloudflare_secondary">#F38020</color>
-    <color name="cloudflare_onSecondary">#EFF2F5</color>
+    <color name="cloudflare_onSecondary">#1B1B22</color>
     <color name="cloudflare_secondaryContainer">#F38020</color>
     <color name="cloudflare_onSecondaryContainer">#EFF2F5</color>
     <color name="cloudflare_tertiary">#EFF2F5</color>
-    <color name="cloudflare_onTertiary">#F38020</color>
+    <color name="cloudflare_onTertiary">#994500</color>
     <color name="cloudflare_tertiaryContainer">#EFF2F5</color>
     <color name="cloudflare_onTertiaryContainer">#F38020</color>
     <color name="cloudflare_background">#EFF2F5</color>

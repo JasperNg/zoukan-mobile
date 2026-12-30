@@ -12,9 +12,9 @@ class LaunchSurfaceTest {
 
     @Test
     fun `the default surface follows night mode and AMOLED only overrides dark`() {
-        surface(AppTheme.DEFAULT, dark = false, amoled = false) shouldBe Color(0xFFFEFBFF)
-        surface(AppTheme.DEFAULT, dark = false, amoled = true) shouldBe Color(0xFFFEFBFF)
-        surface(AppTheme.DEFAULT, dark = true, amoled = false) shouldBe Color(0xFF1B1B1F)
+        surface(AppTheme.DEFAULT, dark = false, amoled = false) shouldBe Color(0xFFFEF7FF)
+        surface(AppTheme.DEFAULT, dark = false, amoled = true) shouldBe Color(0xFFFEF7FF)
+        surface(AppTheme.DEFAULT, dark = true, amoled = false) shouldBe Color(0xFF141218)
         surface(AppTheme.DEFAULT, dark = true, amoled = true) shouldBe Color.Black
     }
 

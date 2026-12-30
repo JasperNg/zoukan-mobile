@@ -11,6 +11,8 @@ import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.SubtitleAssOverride
 import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
 import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import tachiyomi.core.common.preference.InMemoryPreferenceStore.InMemoryPreference
@@ -44,6 +46,52 @@ class PlayerPreferencesTest {
             enableSkipIntro().get() shouldBe true
             autoSkipIntro().get() shouldBe false
             aniSkipEnabled().get() shouldBe false
+        }
+    }
+
+    @Test
+    fun `volume is opt in and follows the current music stream bounds`() {
+        val enabled = InMemoryPreference("pref_remember_volume", null, false)
+        val volume = InMemoryPreference("player_volume_value", null, -1f)
+        val store = mockk<PreferenceStore> {
+            every { getBoolean(enabled.key(), false) } returns enabled
+            every { getFloat(volume.key(), -1f) } returns volume
+        }
+        with(PlayerPreferences(store)) {
+            savePlayerVolume(7, 0..15)
+            volume.get() shouldBe -1f
+            enabled.set(true)
+            volumeToRestore(0..15) shouldBe null
+            savePlayerVolume(20, 0..15)
+            volume.get() shouldBe 15f
+            volumeToRestore(0..10) shouldBe 10
+            savePlayerVolume(0, 0..15)
+            volumeToRestore(0..15) shouldBe 0
+            volumeToRestore(2..15) shouldBe 2
+            savePlayerVolume(0, 2..15)
+            volume.get() shouldBe 2f
+            savePlayerVolume(7, 0..15)
+            volumeToRestore(0..15) shouldBe 7
+            volumeToRestore(5..2) shouldBe null
+            savePlayerVolume(4, 5..2)
+            volume.get() shouldBe 7f
+            enabled.set(false)
+            volumeToRestore(0..15) shouldBe null
+            savePlayerVolume(4, 0..15)
+            volume.get() shouldBe 7f
+        }
+    }
+
+    @Test
+    fun `invalid volume preferences leave the stream unchanged`() {
+        for (value in listOf(-1f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            val store = InMemoryPreferenceStore(
+                sequenceOf(
+                    InMemoryPreference("pref_remember_volume", true, false),
+                    InMemoryPreference("player_volume_value", value, -1f),
+                ),
+            )
+            PlayerPreferences(store).volumeToRestore(0..15) shouldBe null
         }
     }
 

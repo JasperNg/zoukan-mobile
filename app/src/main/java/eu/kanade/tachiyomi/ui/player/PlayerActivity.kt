@@ -314,8 +314,26 @@ class PlayerActivity : BaseActivity() {
         }
     }
 
+    private fun AudioManager.musicVolumeBounds(): IntRange {
+        val min = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) getStreamMinVolume(AudioManager.STREAM_MUSIC) else 0
+        return min..getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+    }
+
     private fun restoreVolume() {
-        val volume = getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_MUSIC)
+        val manager = getSystemService(AudioManager::class.java)
+        val stream = AudioManager.STREAM_MUSIC
+        var volume = manager.getStreamVolume(stream)
+        if (!manager.isVolumeFixed) {
+            val saved = playerPreferences.volumeToRestore(manager.musicVolumeBounds())
+            if (saved != null && saved != volume) {
+                try {
+                    manager.setStreamVolume(stream, saved, 0)
+                } catch (error: SecurityException) {
+                    logcat(LogPriority.WARN, error) { "Unable to restore music volume" }
+                }
+                volume = manager.getStreamVolume(stream)
+            }
+        }
         viewModel.currentVolume.value = volume
         if (volume < viewModel.maxVolume) viewModel.changeMPVVolumeTo(100)
         if (playerPreferences.rememberPlayerBrightness().get()) {
@@ -326,6 +344,16 @@ class PlayerActivity : BaseActivity() {
 
     override fun onPause() {
         resumed = false
+        // Finishing activities are already inactive when Back triggers onPause.
+        if (::viewModel.isInitialized) {
+            val manager = getSystemService(AudioManager::class.java)
+            if (!manager.isVolumeFixed) {
+                playerPreferences.savePlayerVolume(
+                    manager.getStreamVolume(AudioManager.STREAM_MUSIC),
+                    manager.musicVolumeBounds(),
+                )
+            }
+        }
         if (active) {
             pausedBeforeLeaving = mpv.getPropertyBoolean("pause") == true && !viewModel.isLoadingEpisode.value
             if (isInPictureInPictureMode) {

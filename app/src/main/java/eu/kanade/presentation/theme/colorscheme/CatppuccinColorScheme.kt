@@ -41,7 +41,7 @@ internal object CatppuccinColorScheme : BaseColorScheme() {
         error = Color(0xFFF38BA8),
         onError = Color(0xFF11111B),
         errorContainer = Color(0xFFFF0558),
-        onErrorContainer = Color(0xFFEF9FB4),
+        onErrorContainer = Color(0xFF11111B),
         background = Color(0xFF181825),
         onBackground = Color(0xFFCDD6F4),
         surface = Color(0xFF181825),
@@ -65,21 +65,21 @@ internal object CatppuccinColorScheme : BaseColorScheme() {
 
     override val lightScheme = lightColorScheme(
         primary = Color(0xFF8839EF),
-        onPrimary = Color(0xFFDCE0E8),
+        onPrimary = Color(0xFFEFF1F5),
         primaryContainer = Color(0xFF8839EF),
         onPrimaryContainer = Color(0xFFDCE0E8),
         secondary = Color(0xFF8839EF), // Unread badge
-        onSecondary = Color(0xFFDCE0E8), // Unread badge text
+        onSecondary = Color(0xFFEFF1F5), // Unread badge text
         secondaryContainer = Color(0xFFCDD0DA), // Navigation bar selector pill & progress indicator (remaining)
         onSecondaryContainer = Color(0xFF8839EF), // Navigation bar selector icon
         tertiary = Color(0xFF8839EF), // Volume and brightness bars, Downloaded badge
-        onTertiary = Color(0xFFDCE0E8), // Downloaded badge text
+        onTertiary = Color(0xFFEFF1F5), // Downloaded badge text
         tertiaryContainer = Color(0xFFEFF1F5),
         onTertiaryContainer = Color(0xFF4C4F69),
         error = Color(0xFFD20F39),
         onError = Color(0xFFDCE0E8),
         errorContainer = Color(0xFF68001C),
-        onErrorContainer = Color(0xFFD61C41),
+        onErrorContainer = Color(0xFFEFF1F5),
         background = Color(0xFFE6E9EF),
         onBackground = Color(0xFF4C4F69),
         surface = Color(0xFFE6E9EF),

@@ -50,16 +50,16 @@ internal object CloudflareColorScheme : BaseColorScheme() {
 
     override val lightScheme = lightColorScheme(
         primary = Color(0xFFF38020),
-        onPrimary = Color(0xFFEFF2F5),
+        onPrimary = Color(0xFF1B1B22),
         primaryContainer = Color(0xFFF38020),
         onPrimaryContainer = Color(0xFFEFF2F5),
         inversePrimary = Color(0xFFD6BAFF), // Assuming 'inversePrimary' maps to 'cloudflare_primaryInverse'
         secondary = Color(0xFFF38020),
-        onSecondary = Color(0xFFEFF2F5),
+        onSecondary = Color(0xFF1B1B22),
         secondaryContainer = Color(0xFFF38020),
         onSecondaryContainer = Color(0xFFEFF2F5),
         tertiary = Color(0xFFEFF2F5),
-        onTertiary = Color(0xFFF38020),
+        onTertiary = Color(0xFF994500),
         tertiaryContainer = Color(0xFFEFF2F5),
         onTertiaryContainer = Color(0xFFF38020),
         background = Color(0xFFEFF2F5),

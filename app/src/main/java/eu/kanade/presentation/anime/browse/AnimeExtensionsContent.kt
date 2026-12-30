@@ -2,6 +2,7 @@ package eu.kanade.presentation.anime.browse
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -69,6 +70,7 @@ internal fun AnimeExtensionsContent(
 ) {
     val extensions = state.extensions
     var query by rememberSaveable { mutableStateOf("") }
+    BackHandler(enabled = query.isNotEmpty()) { query = "" }
     var uninstall by remember { mutableStateOf<AnimeExtension?>(null) }
     var trust by remember { mutableStateOf<AnimeExtension.Untrusted?>(null) }
     Column(Modifier.fillMaxSize().padding(contentPadding)) {

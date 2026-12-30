@@ -28,7 +28,7 @@
     <color name="catppuccin_error">#F38BA8</color>
     <color name="catppuccin_onError">#11111B</color>
     <color name="catppuccin_errorContainer">#FFFF0558</color>
-    <color name="catppuccin_onErrorContainer">#EF9FB4</color>
+    <color name="catppuccin_onErrorContainer">#11111B</color>
     <color name="catppuccin_background">#181825</color>
     <color name="catppuccin_onBackground">#CDD6F4</color>
     <color name="catppuccin_surface">#181825</color>
