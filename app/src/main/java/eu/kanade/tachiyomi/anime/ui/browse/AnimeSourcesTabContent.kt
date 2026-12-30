@@ -18,12 +18,19 @@ import eu.kanade.presentation.anime.browse.AnimeLanguageSheet
 import eu.kanade.presentation.anime.browse.AnimeSourcesContent
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
+import eu.kanade.tachiyomi.anime.preferences.AnimePreferenceStore
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.anime.domain.source.interactor.GetRemoteManga
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+
+internal fun lastAnimeSource() = Injekt.get<AnimePreferenceStore>().getLong(Preference.appStateKey("last_used_source"), -1L)
 
 @Composable
 fun Screen.AnimeSourcesTabContent(): TabContent {
@@ -46,7 +53,9 @@ fun Screen.AnimeSourcesTabContent(): TabContent {
             ),
         ),
     ) { padding, _ ->
+        val lastUsed by remember { lastAnimeSource() }.collectAsState()
         AnimeSourcesContent(
+            lastUsed = lastUsed,
             state = state,
             padding = padding,
             icon = model::icon,

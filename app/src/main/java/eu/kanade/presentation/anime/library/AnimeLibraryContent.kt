@@ -3,17 +3,21 @@ package eu.kanade.presentation.anime.library
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
@@ -29,8 +33,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.anime.components.AnimeBadges
 import eu.kanade.presentation.anime.components.AnimeEmpty
-import eu.kanade.presentation.anime.components.AnimeLibraryGridItem
-import eu.kanade.presentation.anime.components.AnimeLibraryListItem
+import eu.kanade.presentation.anime.components.AnimeLibraryEntry
+import eu.kanade.presentation.library.components.CommonMangaItemDefaults
 import eu.kanade.tachiyomi.anime.preferences.AnimeLibraryPreferences
 import eu.kanade.tachiyomi.anime.ui.library.AnimeLibraryItem
 import eu.kanade.tachiyomi.anime.ui.library.AnimeLibraryScreenModel
@@ -39,6 +43,7 @@ import tachiyomi.anime.domain.anime.model.Anime
 import tachiyomi.anime.domain.library.model.LibraryDisplayMode
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
+import tachiyomi.presentation.core.components.FastScrollLazyVerticalGrid
 import tachiyomi.presentation.core.components.ListGroupHeader
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.TabText
@@ -127,7 +132,16 @@ internal fun AnimeLibraryContent(
                             modifier = Modifier.testTag("anime.library.category.${page.category.id}"),
                             unselectedContentColor = MaterialTheme.colorScheme.onSurface,
                             text = {
-                                TabText(page.category.name.ifBlank { default }, page.items.size.takeIf { showCount })
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (page.category.hidden) {
+                                        Icon(
+                                            Icons.Outlined.VisibilityOff,
+                                            stringResource(KMR.strings.action_show_hidden_categories),
+                                            Modifier.padding(end = 4.dp).size(16.dp),
+                                        )
+                                    }
+                                    TabText(page.category.name.ifBlank { default }, page.items.size.takeIf { showCount })
+                                }
                             },
                         )
                     }
@@ -182,19 +196,15 @@ internal fun AnimeLibraryContent(
                         } else {
                             null
                         }
-                        if (mode == LibraryDisplayMode.List) {
-                            AnimeLibraryListItem(item.anime, badges, selected, { onClick(item.id) }, { onLongClick(item.id) }, play)
-                        } else {
-                            AnimeLibraryGridItem(
-                                item.anime,
-                                badges,
-                                mode,
-                                selected,
-                                { onClick(item.id) },
-                                { onLongClick(item.id) },
-                                play,
-                            )
-                        }
+                        AnimeLibraryEntry(
+                            anime = item.anime,
+                            badges = badges,
+                            mode = mode,
+                            selected = selected,
+                            onClick = { onClick(item.id) },
+                            onLongClick = { onLongClick(item.id) },
+                            onResume = play,
+                        )
                     }
                 }
             }
@@ -216,14 +226,14 @@ private fun LibraryEntries(
     val cells = when {
         list -> GridCells.Fixed(1)
         columns > 0 -> GridCells.Fixed(columns)
-        else -> GridCells.Adaptive(112.dp)
+        else -> GridCells.Adaptive(128.dp)
     }
-    LazyVerticalGrid(
+    FastScrollLazyVerticalGrid(
         columns = cells,
         modifier = Modifier.fillMaxSize().testTag("anime.library.items"),
         contentPadding = PaddingValues(if (list) 0.dp else 8.dp),
-        verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else CommonMangaItemDefaults.GridVerticalSpacer),
+        horizontalArrangement = Arrangement.spacedBy(CommonMangaItemDefaults.GridHorizontalSpacer),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) { showGlobal() }
         if (entries.isEmpty()) {

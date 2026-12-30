@@ -7,9 +7,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -45,7 +50,7 @@ internal fun AnimeInfoDialog(anime: Anime, onDismiss: () -> Unit, onSave: (Anime
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 InfoField("title", stringResource(MR.strings.title), draft.title) { draft = draft.copy(title = it) }
                 InfoField("author", stringResource(MR.strings.author), draft.author) { draft = draft.copy(author = it) }
@@ -66,7 +71,10 @@ internal fun AnimeInfoDialog(anime: Anime, onDismiss: () -> Unit, onSave: (Anime
                     OutlinedButton(
                         onClick = { statusMenu = true },
                         modifier = Modifier.fillMaxWidth().testTag("anime.info.status"),
-                    ) { Text(animeStatus(draft.status)) }
+                    ) {
+                        Text(animeStatus(draft.status), modifier = Modifier.weight(1f))
+                        Icon(Icons.Outlined.ArrowDropDown, null)
+                    }
                     DropdownMenu(expanded = statusMenu, onDismissRequest = { statusMenu = false }) {
                         for (status in SAnime.UNKNOWN..SAnime.ON_HIATUS) {
                             DropdownMenuItem(
@@ -105,6 +113,15 @@ private fun InfoField(tag: String, label: String, value: String, error: Boolean 
         onValueChange = onChange,
         singleLine = true,
         label = { Text(label) },
+        trailingIcon = if (value.isNotEmpty()) {
+            {
+                IconButton(onClick = { onChange("") }) {
+                    Icon(Icons.Outlined.Clear, stringResource(MR.strings.action_reset))
+                }
+            }
+        } else {
+            null
+        },
         modifier = Modifier.fillMaxWidth().testTag("anime.info.$tag"),
         isError = error,
     )

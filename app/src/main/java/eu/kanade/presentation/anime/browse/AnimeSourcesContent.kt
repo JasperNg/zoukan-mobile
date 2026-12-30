@@ -46,9 +46,12 @@ import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.source.local.entries.anime.LocalAnimeSource
 
+private const val LAST_USED = "last_used"
+
 @Composable
 internal fun AnimeSourcesContent(
     state: AnimeSourcesScreenModel.State,
+    lastUsed: Long,
     padding: PaddingValues,
     icon: (Long) -> Drawable?,
     onClick: (Long) -> Unit,
@@ -70,9 +73,10 @@ internal fun AnimeSourcesContent(
         return
     }
     val context = LocalContext.current
-    val groups = remember(state) {
+    val groups = remember(state, lastUsed) {
         val (pinned, others) = state.visible.partition { it.id.toString() in state.pinned }
         buildList {
+            state.visible.find { it.id == lastUsed }?.let { add(LAST_USED to listOf(it)) }
             if (pinned.isNotEmpty()) add(null to pinned)
             val languages = others.groupBy { it.lang }
             languages.keys.sortedWith(LocaleHelper.comparator).forEach { add(it to languages.getValue(it)) }
@@ -83,15 +87,15 @@ internal fun AnimeSourcesContent(
         groups.forEach { (language, sources) ->
             item {
                 ListGroupHeader(
-                    text = if (language == null) {
-                        stringResource(MR.strings.pinned_sources)
-                    } else {
-                        LocaleHelper.getSourceDisplayName(language, context)
+                    text = when (language) {
+                        LAST_USED -> stringResource(MR.strings.last_used_source)
+                        null -> stringResource(MR.strings.pinned_sources)
+                        else -> LocaleHelper.getSourceDisplayName(language, context)
                     },
                     count = sources.size,
                 )
             }
-            items(sources, key = { it.id }) { source ->
+            items(sources, key = { "$language:${it.id}" }) { source ->
                 val pinned = source.id.toString() in state.pinned
                 ListItem(
                     modifier = Modifier
@@ -113,7 +117,7 @@ internal fun AnimeSourcesContent(
                         )
                     },
                     content = { Text(source.name) },
-                    supportingContent = if (pinned) {
+                    supportingContent = if (pinned || language == LAST_USED) {
                         { Text(LocaleHelper.getSourceDisplayName(source.lang, context)) }
                     } else {
                         null

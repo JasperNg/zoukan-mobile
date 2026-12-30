@@ -84,6 +84,7 @@ class AnimeDownloadQueueScreen : Screen() {
                     AnimeDownloadItem(
                         download = download,
                         onOpen = { navigator.openAnime(download.anime) },
+                        onMove = { top -> model.changeOrder(download, if (top) 0 else queue.lastIndex) },
                         onCancel = { model.cancel(download) },
                     )
                 }

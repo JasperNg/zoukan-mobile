@@ -1,12 +1,17 @@
 package eu.kanade.tachiyomi.anime.ui.browse
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -16,15 +21,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import coil3.compose.AsyncImage
+import eu.kanade.presentation.anime.components.AnimeCover
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
+import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.anime.extension.AnimeExtensionManager
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import tachiyomi.anime.domain.manga.interactor.GetFavorites
@@ -37,6 +49,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.source.local.entries.anime.LocalAnimeSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import eu.kanade.presentation.util.Screen as AppScreen
@@ -72,6 +85,7 @@ fun Screen.AnimeMigrateTabContent(): TabContent {
     val navigator = LocalNavigator.currentOrThrow
     val model = rememberScreenModel { AnimeMigrateScreenModel() }
     val state by model.state.collectAsState()
+    val extensions = remember { Injekt.get<AnimeExtensionManager>() }
     return TabContent(titleRes = AYMR.strings.label_migration_anime) { padding, _ ->
         val rows = state.sources
         val error = state.error
@@ -86,9 +100,28 @@ fun Screen.AnimeMigrateTabContent(): TabContent {
                     ListItem(
                         modifier = Modifier.clickable { navigator.push(AnimeMigrateEntriesScreen(source.id, name)) },
                         leadingContent = {
-                            if (source.isStub) Icon(Icons.Outlined.Warning, null, tint = MaterialTheme.colorScheme.error)
+                            if (source.isStub) {
+                                Icon(Icons.Outlined.Warning, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.error)
+                            } else {
+                                AsyncImage(
+                                    model = if (source.id == LocalAnimeSource.ID) {
+                                        R.mipmap.ic_local_source
+                                    } else {
+                                        extensions.getAppIconForSource(source.id) ?: R.mipmap.ic_default_source
+                                    },
+                                    contentDescription = null,
+                                    modifier = Modifier.size(40.dp),
+                                )
+                            }
                         },
-                        trailingContent = { Text(count.toString(), style = MaterialTheme.typography.titleMedium) },
+                        trailingContent = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Badge(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
+                                    Text(count.toString(), color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                }
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null)
+                            }
+                        },
                     ) {
                         Text(if (source.isStub) stringResource(MR.strings.source_not_installed, name) else name)
                     }
@@ -118,6 +151,9 @@ private class AnimeMigrateEntriesScreen(private val sourceId: Long, private val 
                     items(rows, key = { it.id }) { anime ->
                         ListItem(
                             modifier = Modifier.clickable { navigator.openAnime(anime) },
+                            leadingContent = {
+                                AnimeCover(anime, Modifier.size(40.dp).clip(MaterialTheme.shapes.extraSmall))
+                            },
                             trailingContent = {
                                 IconButton(onClick = { navigator.push(AnimeGlobalSearchScreen(anime.title)) }) {
                                     Icon(

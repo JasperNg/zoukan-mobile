@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -27,15 +26,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import eu.kanade.presentation.anime.components.AnimeEntry
 import eu.kanade.presentation.anime.components.AnimeThumbnail
+import eu.kanade.presentation.library.components.CommonMangaItemDefaults
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeSuggestion
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeSuggestions
 import tachiyomi.anime.domain.anime.model.Anime
+import tachiyomi.anime.domain.library.model.LibraryDisplayMode
 import tachiyomi.anime.domain.track.model.Track
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -102,21 +102,20 @@ internal fun AnimeSuggestionSection(
 @Composable
 private fun SuggestionRow(tag: String, suggestions: List<AnimeSuggestion>, onClick: (AnimeSuggestion) -> Unit) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(CommonMangaItemDefaults.GridHorizontalSpacer),
     ) {
         itemsIndexed(suggestions) { index, suggestion ->
-            Column(
-                modifier = Modifier.width(106.dp).clip(MaterialTheme.shapes.small)
-                    .testTag("anime.suggestions.$tag.$index").clickable { onClick(suggestion) },
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                AnimeThumbnail(
-                    suggestion.thumbnail,
-                    suggestion.sourceId,
-                    Modifier.fillMaxWidth().aspectRatio(2f / 3).clip(MaterialTheme.shapes.small),
-                )
-                Text(suggestion.title, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            AnimeEntry(
+                title = suggestion.title,
+                mode = LibraryDisplayMode.ComfortableGrid,
+                selected = false,
+                onClick = { onClick(suggestion) },
+                onLongClick = null,
+                titleMaxLines = 3,
+                modifier = Modifier.width(96.dp).testTag("anime.suggestions.$tag.$index"),
+            ) { frame ->
+                AnimeThumbnail(suggestion.thumbnail, suggestion.sourceId, frame)
             }
         }
     }

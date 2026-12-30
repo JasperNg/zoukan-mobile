@@ -12,9 +12,13 @@ import kotlinx.coroutines.sync.withLock
 import tachiyomi.anime.domain.anime.interactor.GetAnime
 import tachiyomi.anime.domain.anime.model.Anime
 import tachiyomi.anime.domain.episode.interactor.GetEpisode
+import tachiyomi.anime.domain.episode.interactor.UpdateEpisode
 import tachiyomi.anime.domain.episode.model.Episode
+import tachiyomi.anime.domain.episode.model.EpisodeUpdate
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+
+internal enum class EpisodeBatchAction { Seen, Unseen, Bookmark, Unbookmark, Download, Delete }
 
 /** Both the detail page and grouped updates act on the episode's owning source, including merged entries. */
 internal class EpisodeActions(
@@ -37,6 +41,28 @@ internal class EpisodeActions(
         val episode = requireNotNull(getEpisode.await(episodeId))
         seenStatus.await(!episode.seen, episode).throwOnError()
         invalidate()
+    }
+
+    suspend fun applySelection(ids: Set<Long>, action: EpisodeBatchAction): Boolean {
+        when (action) {
+            EpisodeBatchAction.Seen, EpisodeBatchAction.Unseen -> seenLock.withLock {
+                val episodes = ids.mapNotNull { getEpisode.await(it) }
+                seenStatus.await(action == EpisodeBatchAction.Seen, *episodes.toTypedArray()).throwOnError()
+                invalidate()
+            }
+            EpisodeBatchAction.Bookmark, EpisodeBatchAction.Unbookmark -> {
+                Injekt.get<UpdateEpisode>().awaitAll(
+                    ids.map { EpisodeUpdate(id = it, bookmark = action == EpisodeBatchAction.Bookmark) },
+                )
+            }
+            EpisodeBatchAction.Download, EpisodeBatchAction.Delete -> {
+                val op = if (action == EpisodeBatchAction.Download) ChapterDownloadAction.START else ChapterDownloadAction.DELETE
+                var success = true
+                for (id in ids) if (!download(id, op)) success = false
+                return success
+            }
+        }
+        return true
     }
 
     suspend fun download(episodeId: Long, action: ChapterDownloadAction): Boolean {

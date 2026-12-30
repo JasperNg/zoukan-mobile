@@ -189,6 +189,10 @@ internal class AnimeScreenModel(
 
     fun saveNotes(notes: String) = launchAction { edits.saveNotes(animeId, notes) }
 
+    fun applySelection(ids: Set<Long>, action: EpisodeBatchAction) = launchAction {
+        if (!actions.applySelection(ids, action)) notifyUser(MR.strings.update_check_notification_download_error)
+    }
+
     fun toggleSeen(id: Long) = launchAction { actions.toggleSeen(id) }
 
     fun toggleBookmark(episode: Episode) = launchAction {

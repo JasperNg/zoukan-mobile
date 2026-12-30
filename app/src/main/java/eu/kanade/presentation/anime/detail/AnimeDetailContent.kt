@@ -1,5 +1,7 @@
 package eu.kanade.presentation.anime.detail
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,11 +22,10 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -31,6 +33,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,31 +41,41 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import aniyomi.domain.anime.SeasonAnime
 import coil3.Image
 import eu.kanade.presentation.anime.components.AnimeAction
+import eu.kanade.presentation.anime.components.AnimeBackdrop
 import eu.kanade.presentation.anime.components.AnimeCover
 import eu.kanade.presentation.anime.components.AnimeEmpty
 import eu.kanade.presentation.anime.components.EpisodeListItem
+import eu.kanade.presentation.anime.components.EpisodeSelection
+import eu.kanade.presentation.anime.components.EpisodeSelectionBar
+import eu.kanade.presentation.anime.components.EpisodeTarget
 import eu.kanade.presentation.anime.components.formatEpisodeNumber
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeDetails
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeScreenModel
+import eu.kanade.tachiyomi.anime.ui.detail.EpisodeBatchAction
 import tachiyomi.anime.domain.anime.model.Anime
 import tachiyomi.anime.domain.episode.model.Episode
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
-import tachiyomi.i18n.ank.ANKMR
 import tachiyomi.i18n.sy.SYMR
-import tachiyomi.presentation.core.components.ListGroupHeader
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.source.local.entries.anime.LocalAnimeSource
 
 internal enum class DetailAction { Favorite, Categories, Tracking, Web, Share, Info, Notes, Migrate, Merge, Episodes }
 
@@ -82,17 +95,38 @@ internal fun AnimeDetailContent(
     onToggleBookmark: (Episode) -> Unit,
     onToggleFiller: (Episode) -> Unit,
     onDownload: (Long, ChapterDownloadAction) -> Unit,
+    onBatch: (Set<Long>, EpisodeBatchAction) -> Unit,
     suggestions: @Composable () -> Unit,
 ) {
     val list = rememberLazyListState()
-    val collapsed by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    val titleThreshold = with(LocalDensity.current) { 100.dp.roundToPx() }
+    val collapsed by remember(titleThreshold) {
+        derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > titleThreshold }
+    }
+    val showBackdrop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
     val details = state.details
+    val selection = remember { EpisodeSelection() }
+    val targets = remember(details?.episodes) {
+        details?.episodes.orEmpty().map {
+            EpisodeTarget(it.id, it.bookmark, details?.data?.owner(it)?.source == LocalAnimeSource.ID)
+        }
+    }
+    BackHandler(selection.active, selection::clear)
+    LaunchedEffect(targets) { selection.retain(targets) }
     Scaffold(
         modifier = Modifier.testTag("anime.detail"),
         topBar = {
             AppBar(
                 title = details?.anime?.title?.takeIf { collapsed },
                 navigateUp = onBack,
+                backgroundColor = if (!collapsed && details != null && !selection.active) Color.Transparent else null,
+                actionModeCounter = selection.ids.size,
+                onCancelActionMode = selection::clear,
+                actionModeActions = {
+                    AnimeAction(Icons.Outlined.SelectAll, stringResource(MR.strings.action_select_all), "anime.episodes.selectAll") {
+                        selection.selectAll(targets)
+                    }
+                },
                 actions = {
                     if (details != null) {
                         AnimeAction(
@@ -100,22 +134,22 @@ internal fun AnimeDetailContent(
                             stringResource(MR.strings.action_global_search),
                             "anime.detail.search",
                         ) { onSearch(details.anime.title) }
-                        AnimeAction(
-                            Icons.Outlined.Share,
-                            stringResource(MR.strings.action_share),
-                            "anime.detail.share",
-                        ) { onAction(DetailAction.Share) }
                         DetailMenu(details, onAction, onRefresh)
                     }
                 },
             )
         },
         snackbarHost = { SnackbarHost(snackbarHost) },
+        bottomBar = {
+            if (details != null) {
+                EpisodeSelectionBar(selection, targets, details.downloaded, details.queue.keys, onBatch)
+            }
+        },
         floatingActionButton = {
             val next = details?.next
-            if (details != null && !details.data.isSeasons && next != null) {
+            if (!selection.active && details != null && !details.data.isSeasons && next != null) {
                 val resume = next.lastSecondSeen > 0 || details.data.episodes.any { it.seen }
-                val label = stringResource(if (resume) AYMR.strings.action_continue else MR.strings.action_start)
+                val label = stringResource(if (resume) MR.strings.action_resume else MR.strings.action_start)
                 ExtendedFloatingActionButton(
                     onClick = { onPlay(next.id) },
                     modifier = Modifier.testTag("anime.detail.resume"),
@@ -141,9 +175,27 @@ internal fun AnimeDetailContent(
         val data = details.data
         val anime = data.anime
         val seasons = data.seasons
+        if (showBackdrop) {
+            val colors = MaterialTheme.colorScheme
+            Box(
+                Modifier.fillMaxWidth().height(padding.calculateTopPadding() + 166.dp)
+                    .graphicsLayer { translationY = -list.firstVisibleItemScrollOffset.toFloat() },
+            ) {
+                AnimeBackdrop(anime, Modifier.matchParentSize().blur(7.dp))
+                Box(
+                    Modifier.matchParentSize().background(
+                        Brush.verticalGradient(
+                            0f to colors.surface.copy(alpha = 0.45f),
+                            0.55f to colors.surface.copy(alpha = 0.85f),
+                            1f to colors.surface,
+                        ),
+                    ),
+                )
+            }
+        }
         PullRefresh(
             refreshing = state.refreshing,
-            enabled = !state.refreshing,
+            enabled = !state.refreshing && !selection.active,
             onRefresh = onRefresh,
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
@@ -164,13 +216,22 @@ internal fun AnimeDetailContent(
                     )
                 }
                 item(key = "suggestions") { suggestions() }
-                item(key = "section") {
-                    HorizontalDivider()
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        ListGroupHeader(
-                            text = stringResource(if (data.isSeasons) ANKMR.strings.seasons else AYMR.strings.episodes),
-                            count = if (data.isSeasons) seasons.size else details.episodes.size,
-                            modifier = Modifier.weight(1f),
+                stickyHeader(key = "section") {
+                    Row(
+                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val count = if (data.isSeasons) seasons.size else details.episodes.size
+                        Text(
+                            text = pluralStringResource(
+                                if (data.isSeasons) AYMR.plurals.anime_num_seasons else AYMR.plurals.anime_num_episodes,
+                                count,
+                                count,
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f)
+                                .clickable(enabled = !data.isSeasons) { onAction(DetailAction.Episodes) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                         )
                         if (!data.isSeasons) {
                             AnimeAction(
@@ -190,6 +251,9 @@ internal fun AnimeDetailContent(
                     items(details.episodes, key = { it.id }, contentType = { "episode" }) { episode ->
                         EpisodeListItem(
                             episode = episode,
+                            selected = episode.id in selection.ids,
+                            selecting = selection.active,
+                            onSelect = { selection.toggle(episode.id) },
                             sourceId = data.owner(episode).source,
                             showNumber = anime.displayMode == Anime.EPISODE_DISPLAY_NUMBER,
                             showPreview = anime.showPreviews(),

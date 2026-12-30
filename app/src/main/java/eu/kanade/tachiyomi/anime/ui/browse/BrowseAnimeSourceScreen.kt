@@ -24,6 +24,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.anime.browse.AnimeFilterSheet
 import eu.kanade.presentation.anime.browse.AnimeListingChips
 import eu.kanade.presentation.anime.browse.AnimeResultsGrid
@@ -43,6 +44,8 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 class BrowseAnimeSourceScreen(
     private val sourceId: Long,
@@ -62,6 +65,11 @@ class BrowseAnimeSourceScreen(
         var saving by rememberSaveable { mutableStateOf(false) }
         var deleting by remember { mutableStateOf<SavedSearch?>(null) }
 
+        LaunchedEffect(source) {
+            if (source != null && !Injekt.get<BasePreferences>().incognitoMode.get()) {
+                lastAnimeSource().set(source.id)
+            }
+        }
         LaunchedEffect(state.error) {
             state.error?.let {
                 snackbar.showSnackbar(it)

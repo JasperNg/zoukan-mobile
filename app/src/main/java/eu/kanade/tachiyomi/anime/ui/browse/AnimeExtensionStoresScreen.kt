@@ -29,6 +29,7 @@ class AnimeExtensionStoresScreen(private val url: String? = null) : Screen() {
             onDelete = model::confirmDelete,
             onConfirmDelete = model::deleteRepo,
             onDismiss = model::dismissDialog,
+            onCopyKey = { context.copyToClipboard(it.name, it.signingKey) },
             onCopy = { context.copyToClipboard(it.name, it.indexUrl) },
             onOpen = { context.openInBrowser(it) },
         )
