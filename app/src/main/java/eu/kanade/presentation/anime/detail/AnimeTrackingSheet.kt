@@ -26,7 +26,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.kanade.presentation.anime.components.AnimeAction
 import eu.kanade.presentation.anime.components.AnimeConfirmDialog
+import eu.kanade.presentation.anime.components.AnimeModalBottomSheet
 import eu.kanade.presentation.anime.components.AnimeThumbnail
 import eu.kanade.presentation.anime.components.rememberAnimeSheetState
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeMatch
@@ -75,7 +75,7 @@ internal fun AnimeTrackingSheet(
     var binding by remember { mutableStateOf<AnimeMatch?>(null) }
     var removing by remember { mutableStateOf<Track?>(null) }
     val searching = state.searching
-    ModalBottomSheet(
+    AnimeModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberAnimeSheetState(),
         modifier = Modifier.testTag("anime.tracking"),

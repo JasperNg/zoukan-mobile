@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,7 +35,6 @@ import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.materialkolor.ktx.blend
 import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.HazeState
@@ -58,6 +58,7 @@ import eu.kanade.presentation.manga.components.ScanlatorFilterDialog
 import eu.kanade.presentation.manga.components.SetIntervalDialog
 import eu.kanade.presentation.more.settings.screen.SettingsEhScreen
 import eu.kanade.presentation.theme.TachiyomiTheme
+import eu.kanade.presentation.theme.colorscheme.AndroidViewColorScheme
 import eu.kanade.presentation.util.AssistContentScreen
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.isTabletUi
@@ -83,6 +84,7 @@ import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
+import eu.kanade.tachiyomi.widget.materialdialogs.ThemedAlertDialogBuilder
 import exh.log.xLogE
 import exh.pagepreview.PagePreviewScreen
 import exh.recs.RecommendsScreen
@@ -261,7 +263,8 @@ class MangaScreen(
         // KMK -->
         val coverRatio = remember { mutableFloatStateOf(1f) }
         val hazeState = remember { HazeState() }
-        val fullCoverBackground = MaterialTheme.colorScheme.surfaceTint.blend(MaterialTheme.colorScheme.surface)
+        val colors = MaterialTheme.colorScheme
+        val fullCoverBackground = colors.surfaceTint.blend(colors.surface)
 
         val isHentaiEnabled: Boolean = Injekt.get<ExhPreferences>().isHentaiEnabled.get()
         val isConfigurableSource = successState.source.anyIs<ConfigurableSource>() ||
@@ -293,6 +296,7 @@ class MangaScreen(
                 } else {
                     mergedMangaAction(
                         context,
+                        colors,
                         navigator,
                         successState.mergedData,
                         // KMK -->
@@ -316,6 +320,7 @@ class MangaScreen(
                 } else {
                     mergedMangaAction(
                         context,
+                        colors,
                         navigator,
                         successState.mergedData,
                         action = { ctx, _, manga, source -> copyMangaUrl(ctx, manga, source) },
@@ -351,6 +356,7 @@ class MangaScreen(
                 } else {
                     mergedMangaAction(
                         context,
+                        colors,
                         navigator,
                         successState.mergedData,
                         action = { ctx, _, manga, source -> shareManga(ctx, manga, source) },
@@ -421,6 +427,7 @@ class MangaScreen(
                 } else {
                     mergedMangaAction(
                         context,
+                        colors,
                         navigator,
                         successState.mergedData,
                         action = { _, _, manga, source -> screenModel.openMangaFolder(source, manga) },
@@ -445,6 +452,7 @@ class MangaScreen(
                     } else {
                         mergedMangaAction(
                             context,
+                            colors,
                             navigator,
                             successState.mergedData,
                             action = { _, nav, _, source ->
@@ -832,6 +840,7 @@ class MangaScreen(
 
     private fun mergedMangaAction(
         context: Context,
+        colors: ColorScheme,
         navigator: Navigator,
         mergedMangaData: MergedMangaData,
         // KMK -->
@@ -845,7 +854,7 @@ class MangaScreen(
             .filterNot { it.source == MERGED_SOURCE_ID }
             .map { manga -> manga to sourceManager.getOrStub(manga.source) }
         // KMK <--
-        MaterialAlertDialogBuilder(context)
+        ThemedAlertDialogBuilder(context, AndroidViewColorScheme(colors))
             .setTitle(titleRes.getString(context))
             .setSingleChoiceItems(
                 Array(mergedMangaAndSources.size) { index ->
