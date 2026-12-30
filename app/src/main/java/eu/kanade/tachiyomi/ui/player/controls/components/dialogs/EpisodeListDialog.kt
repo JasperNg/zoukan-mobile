@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.presentation.anime.components.FillermarkButton
 import eu.kanade.presentation.manga.components.DotSeparatorText
 import eu.kanade.tachiyomi.util.lang.toRelativeString
 import kotlinx.collections.immutable.ImmutableList
@@ -135,7 +135,9 @@ private fun EpisodeListItem(
     onEpisodeClicked: (Long?) -> Unit,
 ) {
     var isBookmarked by remember { mutableStateOf(episode.bookmark) }
-    var isFillermarked by remember { mutableStateOf(episode.fillermark) }
+    // KMK -->
+    var isFillermarked by remember(episode.fillermark) { mutableStateOf(episode.fillermark) }
+    // KMK <--
     var textHeight by remember { mutableIntStateOf(0) }
 
     val defaultColor = MaterialTheme.colorScheme.onSurface
@@ -181,16 +183,14 @@ private fun EpisodeListItem(
             )
         }
 
-        IconButton(onClick = { clickFillermark(!isFillermarked) }) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.Label,
-                contentDescription = null,
-                tint = fillermarkColor,
-                modifier = Modifier
-                    .sizeIn(maxHeight = with(LocalDensity.current) { textHeight.toDp() - 2.dp })
-                    .alpha(fillermarkAlpha),
-            )
-        }
+        // KMK -->
+        FillermarkButton(
+            marked = isFillermarked,
+            iconModifier = Modifier
+                .sizeIn(maxHeight = with(LocalDensity.current) { textHeight.toDp() - 2.dp })
+                .alpha(fillermarkAlpha),
+        ) { clickFillermark(!isFillermarked) }
+        // KMK <--
 
         Spacer(modifier = Modifier.width(2.dp))
 

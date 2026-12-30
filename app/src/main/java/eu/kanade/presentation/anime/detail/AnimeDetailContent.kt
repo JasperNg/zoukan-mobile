@@ -59,6 +59,7 @@ import eu.kanade.presentation.anime.components.EpisodeListItem
 import eu.kanade.presentation.anime.components.EpisodeSelection
 import eu.kanade.presentation.anime.components.EpisodeSelectionBar
 import eu.kanade.presentation.anime.components.EpisodeTarget
+import eu.kanade.presentation.anime.components.allowFillerDownloads
 import eu.kanade.presentation.anime.components.formatEpisodeNumber
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
@@ -106,6 +107,7 @@ internal fun AnimeDetailContent(
     val showBackdrop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
     val details = state.details
     val selection = remember { EpisodeSelection() }
+    val allowFiller = allowFillerDownloads()
     val targets = remember(details?.episodes) {
         details?.episodes.orEmpty().map {
             EpisodeTarget(
@@ -147,7 +149,7 @@ internal fun AnimeDetailContent(
         snackbarHost = { SnackbarHost(snackbarHost) },
         bottomBar = {
             if (details != null) {
-                EpisodeSelectionBar(selection, targets, details.downloaded, details.queue.keys, onBatch)
+                EpisodeSelectionBar(selection, targets, details.downloaded, details.queue.keys, allowFiller, onBatch)
             }
         },
         floatingActionButton = {
@@ -263,6 +265,7 @@ internal fun AnimeDetailContent(
                             showNumber = anime.displayMode == Anime.EPISODE_DISPLAY_NUMBER,
                             showPreview = anime.showPreviews(),
                             showSummary = anime.showSummaries(),
+                            allowFillerDownloads = allowFiller,
                             downloaded = episode.id in details.downloaded,
                             queued = details.queue[episode.id],
                             onPlay = { onPlay(episode.id) },

@@ -159,8 +159,9 @@ class AnimeDownloadManager(
     }
 
     fun addDownloadsToStartOfQueue(downloads: List<AnimeDownload>) {
-        if (downloads.isEmpty()) return
-        val priority = downloads.toList()
+        val allowFiller = preferences.downloadFillermarkedEpisodes().get()
+        val priority = downloads.filter { allowFiller || !it.episode.fillermark || getQueuedDownloadOrNull(it.episode.id) != null }
+        if (priority.isEmpty()) return
         priority.filter { it.status != State.DOWNLOADING }.forEach { it.status = State.QUEUE }
         mutate { current ->
             val inFlight = current.filter { it.status == State.DOWNLOADING }.associateBy { it.episode.id }

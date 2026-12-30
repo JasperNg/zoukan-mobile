@@ -1,8 +1,6 @@
 package eu.kanade.presentation.anime.components
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Label
-import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -25,8 +23,11 @@ internal data class EpisodeTarget(
     val id: Long,
     val bookmarked: Boolean,
     val local: Boolean,
-    val fillermarked: Boolean = false,
+    val fillermarked: Boolean,
 )
+
+internal fun List<EpisodeTarget>.fillermarkAction() =
+    if (any { !it.fillermarked }) EpisodeBatchAction.Fillermark else EpisodeBatchAction.Unfillermark
 
 internal class EpisodeSelection {
     var ids by mutableStateOf(emptySet<Long>())
@@ -61,15 +62,17 @@ internal fun EpisodeSelectionBar(
     items: List<EpisodeTarget>,
     downloaded: Set<Long>,
     queued: Set<Long>,
+    allowFillerDownloads: Boolean,
     onBatch: (Set<Long>, EpisodeBatchAction) -> Unit,
 ) {
     if (!selection.active) return
     val targets = items.filter { it.id in selection.ids }.distinctBy { it.id }
-    val remote = targets.filterNot { it.local }.map { it.id }.toSet()
+    if (targets.isEmpty()) return
+    val remote = targets.filterNot { it.local }
     val addBookmark = targets.any { !it.bookmarked }
-    val addFillermark = targets.any { !it.fillermarked }
-    val pending = remote - downloaded - queued
-    val removable = remote.intersect(downloaded)
+    val fillerAction = targets.fillermarkAction()
+    val pending = remote.filter { allowFillerDownloads || !it.fillermarked }.map { it.id }.toSet() - downloaded - queued
+    val removable = remote.map { it.id }.intersect(downloaded)
     var confirm by remember { mutableStateOf(false) }
     fun apply(action: EpisodeBatchAction, ids: Set<Long> = targets.map { it.id }.toSet()) {
         if (ids.isNotEmpty()) onBatch(ids, action)
@@ -81,11 +84,10 @@ internal fun EpisodeSelectionBar(
             stringResource(if (addBookmark) AYMR.strings.action_bookmark_episode else AYMR.strings.action_remove_bookmark_episode),
             "anime.episodes.selection.bookmark",
         ) { apply(if (addBookmark) EpisodeBatchAction.Bookmark else EpisodeBatchAction.Unbookmark) }
-        AnimeAction(
-            if (addFillermark) Icons.AutoMirrored.Outlined.Label else Icons.AutoMirrored.Filled.Label,
-            stringResource(if (addFillermark) AYMR.strings.action_fillermark_episode else AYMR.strings.action_remove_fillermark_episode),
-            "anime.episodes.selection.filler",
-        ) { apply(if (addFillermark) EpisodeBatchAction.Fillermark else EpisodeBatchAction.Unfillermark) }
+        FillermarkButton(
+            marked = fillerAction == EpisodeBatchAction.Unfillermark,
+            modifier = Modifier.testTag("anime.episodes.selection.filler"),
+        ) { apply(fillerAction) }
         AnimeAction(Icons.Outlined.Visibility, stringResource(AYMR.strings.action_mark_as_seen), "anime.episodes.selection.seen") {
             apply(EpisodeBatchAction.Seen)
         }

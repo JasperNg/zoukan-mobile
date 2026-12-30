@@ -67,6 +67,24 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun `skip filtered follows both filler filters while keeping the opened episode`() = runTest {
+        val filler = second.copy(fillermark = true)
+        suspend fun next(filter: Long, skip: Boolean): Episode? = buildPlaylist(
+            anime = Anime.create().copy(chapterFlags = Anime.EPISODE_SORTING_NUMBER or filter),
+            episodes = listOf(first, filler, third),
+            selected = first,
+            skipSeen = false,
+            skipFiltered = skip,
+            skipDupe = false,
+            downloadedOnly = false,
+        ) { false }.adjacentEpisode(first.id, previous = false)
+
+        next(Anime.EPISODE_SHOW_NOT_FILLERMARKED, true) shouldBe third
+        next(Anime.EPISODE_SHOW_NOT_FILLERMARKED, false) shouldBe filler
+        next(Anime.EPISODE_SHOW_FILLERMARKED, true) shouldBe filler
+    }
+
+    @Test
     fun `downloaded only and bookmark filters keep only matching neighbors`() = runTest {
         val anime = Anime.create().copy(id = 7, chapterFlags = Anime.EPISODE_SHOW_BOOKMARKED)
         val result = buildPlaylist(

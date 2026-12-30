@@ -13,14 +13,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -47,7 +45,9 @@ import eu.kanade.presentation.anime.components.EpisodeSeenButton
 import eu.kanade.presentation.anime.components.EpisodeSelection
 import eu.kanade.presentation.anime.components.EpisodeSelectionBar
 import eu.kanade.presentation.anime.components.EpisodeTarget
+import eu.kanade.presentation.anime.components.FillermarkBadge
 import eu.kanade.presentation.anime.components.PlaybackProgress
+import eu.kanade.presentation.anime.components.allowFillerDownloads
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.relativeDateText
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
@@ -82,6 +82,7 @@ internal fun AnimeUpdatesScreen(
     mediaSwitcher: @Composable () -> Unit = {},
 ) {
     val selection = remember { EpisodeSelection() }
+    val allowFiller = allowFillerDownloads()
     val targets = remember(state.days) {
         state.days.values.flatten().flatMap { group ->
             group.episodes.map {
@@ -126,7 +127,7 @@ internal fun AnimeUpdatesScreen(
             }
         },
         bottomBar = {
-            EpisodeSelectionBar(selection, targets, state.downloaded, state.queue.keys, onBatch)
+            EpisodeSelectionBar(selection, targets, state.downloaded, state.queue.keys, allowFiller, onBatch)
         },
         snackbarHost = { SnackbarHost(snackbarHost) },
     ) { padding ->
@@ -177,6 +178,7 @@ internal fun AnimeUpdatesScreen(
                         ) { update ->
                             UpdateRow(
                                 update = update,
+                                allowFillerDownloads = allowFiller,
                                 selection = selection,
                                 state = state,
                                 onPlay = { onPlay(update.animeId, update.episodeId) },
@@ -234,6 +236,7 @@ private fun GroupHeader(
 @Composable
 private fun UpdateRow(
     update: UpdatesWithRelations,
+    allowFillerDownloads: Boolean,
     selection: EpisodeSelection,
     state: AnimeUpdatesScreenModel.State,
     onPlay: () -> Unit,
@@ -258,14 +261,7 @@ private fun UpdateRow(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (update.fillermark) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.Label,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.tertiary,
-                    )
-                }
+                if (update.fillermark) FillermarkBadge()
                 Text(
                     update.chapterName,
                     style = MaterialTheme.typography.bodyMedium,
@@ -282,6 +278,7 @@ private fun UpdateRow(
             AnimeDownloadButton(
                 downloaded = update.episodeId in state.downloaded,
                 queued = state.queue[update.episodeId],
+                canStart = allowFillerDownloads || !update.fillermark,
                 tag = "$tag.download",
                 onDownload = onDownload,
             )

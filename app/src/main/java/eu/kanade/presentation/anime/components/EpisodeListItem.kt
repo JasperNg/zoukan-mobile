@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Label
-import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.PlayArrow
@@ -48,6 +46,7 @@ import eu.kanade.presentation.manga.components.ChapterDownloadIndicator
 import eu.kanade.presentation.manga.components.swipeAction
 import eu.kanade.presentation.manga.components.swipeActionThreshold
 import eu.kanade.tachiyomi.anime.data.download.model.AnimeDownload
+import eu.kanade.tachiyomi.anime.preferences.AnimeDownloadPreferences
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import eu.kanade.tachiyomi.util.lang.toRelativeString
@@ -58,8 +57,17 @@ import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.SECONDARY_ALPHA
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.selectedBackground
 import tachiyomi.source.local.entries.anime.LocalAnimeSource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+
+@Composable
+internal fun allowFillerDownloads(): Boolean {
+    val preference = remember { Injekt.get<AnimeDownloadPreferences>().downloadFillermarkedEpisodes() }
+    return preference.collectAsState().value
+}
 
 @Composable
 fun EpisodeListItem(
@@ -68,6 +76,7 @@ fun EpisodeListItem(
     showNumber: Boolean,
     showPreview: Boolean,
     showSummary: Boolean,
+    allowFillerDownloads: Boolean,
     downloaded: Boolean,
     queued: AnimeDownload?,
     selected: Boolean,
@@ -128,7 +137,7 @@ fun EpisodeListItem(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (!episode.seen) Icon(Icons.Filled.Circle, null, Modifier.size(8.dp), tint = colors.primary)
                         if (episode.bookmark) Icon(Icons.Filled.Bookmark, null, Modifier.size(16.dp), tint = colors.primary)
-                        if (episode.fillermark) Icon(Icons.AutoMirrored.Filled.Label, null, Modifier.size(16.dp), tint = colors.tertiary)
+                        if (episode.fillermark) FillermarkBadge()
                         Text(
                             text = title,
                             style = MaterialTheme.typography.bodyMedium,
@@ -181,17 +190,19 @@ fun EpisodeListItem(
                         tint = if (episode.bookmark) colors.primary else colors.onSurfaceVariant,
                         onClick = onToggleBookmark,
                     )
-                    AnimeAction(
-                        icon = if (episode.fillermark) Icons.AutoMirrored.Filled.Label else Icons.AutoMirrored.Outlined.Label,
-                        description = stringResource(
-                            if (episode.fillermark) AYMR.strings.action_remove_fillermark_episode else AYMR.strings.action_fillermark_episode,
-                        ),
-                        tag = "$tag.filler",
-                        tint = if (episode.fillermark) colors.tertiary else colors.onSurfaceVariant,
+                    FillermarkButton(
+                        marked = episode.fillermark,
+                        modifier = Modifier.testTag("$tag.filler"),
                         onClick = onToggleFiller,
                     )
                     if (sourceId != LocalAnimeSource.ID) {
-                        AnimeDownloadButton(downloaded, queued, "$tag.download", onDownload)
+                        AnimeDownloadButton(
+                            downloaded = downloaded,
+                            queued = queued,
+                            canStart = allowFillerDownloads || !episode.fillermark,
+                            tag = "$tag.download",
+                            onDownload = onDownload,
+                        )
                     }
                 }
             }
@@ -221,9 +232,11 @@ internal fun EpisodeSeenButton(seen: Boolean, tag: String, onToggle: () -> Unit)
 internal fun AnimeDownloadButton(
     downloaded: Boolean,
     queued: AnimeDownload?,
+    canStart: Boolean,
     tag: String,
     onDownload: (ChapterDownloadAction) -> Unit,
 ) {
+    if (!canStart && !downloaded && queued == null) return
     val state = when {
         downloaded -> Download.State.DOWNLOADED
         queued == null -> Download.State.NOT_DOWNLOADED

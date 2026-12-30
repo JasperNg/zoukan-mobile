@@ -5,6 +5,7 @@ import eu.kanade.domain.anime.interactor.SetAnimeSeenStatus
 import eu.kanade.domain.anime.interactor.UpdateAnime
 import eu.kanade.presentation.anime.components.EpisodeSelection
 import eu.kanade.presentation.anime.components.EpisodeTarget
+import eu.kanade.presentation.anime.components.fillermarkAction
 import eu.kanade.presentation.anime.components.formatPlaybackTime
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.tachiyomi.anime.data.download.AnimeDownloadManager
@@ -180,8 +181,8 @@ class AnimeScreenModelTest {
     @Test
     fun `episode selection survives grouping and drops filtered episodes`() {
         val selection = EpisodeSelection()
-        val first = EpisodeTarget(1, bookmarked = false, local = true)
-        val second = EpisodeTarget(2, bookmarked = false, local = false)
+        val first = EpisodeTarget(1, bookmarked = false, local = true, fillermarked = false)
+        val second = EpisodeTarget(2, bookmarked = false, local = false, fillermarked = true)
         selection.selectAll(listOf(first, second, first))
         selection.ids shouldBe setOf(1L, 2L)
         selection.toggleGroup(setOf(1, 2))
@@ -209,6 +210,15 @@ class AnimeScreenModelTest {
         val actions = EpisodeActions(downloads, mockk(), get, status, mockk())
         actions.applySelection(setOf(1L, 2L, 3L), EpisodeBatchAction.Seen) shouldBe true
         coVerify(exactly = 1) { status.await(true, first, second) }
+    }
+
+    @Test
+    fun `batch fillermark marks mixed selections and clears only fully marked selections`() {
+        val unmarked = EpisodeTarget(1, bookmarked = true, local = true, fillermarked = false)
+        val marked = EpisodeTarget(2, bookmarked = false, local = false, fillermarked = true)
+        listOf(unmarked).fillermarkAction() shouldBe EpisodeBatchAction.Fillermark
+        listOf(marked, unmarked).fillermarkAction() shouldBe EpisodeBatchAction.Fillermark
+        listOf(marked, unmarked.copy(fillermarked = true)).fillermarkAction() shouldBe EpisodeBatchAction.Unfillermark
     }
 
     @Test

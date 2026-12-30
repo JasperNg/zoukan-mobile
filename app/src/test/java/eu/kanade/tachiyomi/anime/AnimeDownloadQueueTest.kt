@@ -96,6 +96,32 @@ class AnimeDownloadQueueTest {
     }
 
     @Test
+    fun `new priority and regular downloads respect the anime filler preference`() = runTest {
+        val allow = InMemoryPreference("anime_pref_allow_download_fillermarked", null, false)
+        val shared = mockk<PreferenceStore>(relaxed = true) {
+            every { getBoolean(allow.key(), false) } returns allow
+        }
+        val sources = mockk<AnimeSourceManager> {
+            every { isInitialized } returns MutableStateFlow(true)
+            every { get(anime.source) } returns source
+        }
+        coEvery { store.restore() } returns emptyList()
+        val manager = AnimeDownloadManager(
+            context, mockk(), mockk(relaxed = true), store, downloader, sources,
+            DownloadPreferences(AnimePreferenceStore(shared)), mockk(), mockk(), backgroundScope,
+        )
+        val regular = item(1).episode
+        val filler = item(2).episode.copy(fillermark = true)
+        manager.addDownloadsToStartOfQueue(listOf(AnimeDownload(source, anime, filler)))
+        manager.queueState.value shouldBe emptyList()
+        manager.enqueue(anime, listOf(regular, filler), autoStart = false) shouldBe true
+        manager.queueState.value.map { it.episode } shouldBe listOf(regular)
+        allow.set(true)
+        manager.enqueue(anime, listOf(filler), autoStart = false) shouldBe true
+        manager.queueState.value.map { it.episode } shouldBe listOf(regular, filler)
+    }
+
+    @Test
     fun `cancellation and ordering before restoration are applied to the entire persisted queue`() = runTest {
         val pending = (1L..4L).map { item(it) }
         coEvery { store.restore() } returns pending
