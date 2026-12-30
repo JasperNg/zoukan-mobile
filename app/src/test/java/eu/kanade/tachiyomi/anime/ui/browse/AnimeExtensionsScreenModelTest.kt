@@ -44,6 +44,32 @@ internal class AnimeExtensionsScreenModelTest : AnimeScreenModelTest() {
         every { enabledLanguages().changes() } returns flowOf(setOf("en"))
     }
 
+    @Test
+    fun `dismissing an action error leaves the failed subscription retryable`() {
+        val getLanguages = mockk<GetAnimeExtensionLanguages> {
+            every { subscribe() } returns flow { error("offline") } andThen flowOf(listOf("en"))
+        }
+        val model = screenModel {
+            AnimeExtensionsScreenModel(
+                manager = manager,
+                getExtensions = mockk {
+                    every { subscribe() } returns flowOf(AnimeExtensions(emptyList(), emptyList(), emptyList(), emptyList()))
+                },
+                getLanguages = getLanguages,
+                preferences = preferences,
+                refreshStores = refresh,
+            )
+        }
+        model.clearError()
+        model.state.value.loadError shouldBe "offline"
+        model.state.value.extensions shouldBe null
+        model.retry()
+        model.state.value.loadError shouldBe null
+        model.state.value.languages shouldBe listOf("en")
+        (model.state.value.extensions != null) shouldBe true
+        verify(exactly = 2) { getLanguages.subscribe() }
+    }
+
     private fun model() = screenModel {
         AnimeExtensionsScreenModel(
             manager = manager,

@@ -56,7 +56,7 @@ class AnimeGlobalSearchScreen(private val query: String = "") : Screen() {
                                 source = source,
                                 preview = preview,
                                 onOpen = { navigator.push(BrowseAnimeSourceScreen(source.id, state.query)) },
-                                onAnime = navigator::openAnime,
+                                onAnime = { navigator.openAnime(it, fromSource = true) },
                                 onRetry = { model.retry(source) },
                             )
                         }

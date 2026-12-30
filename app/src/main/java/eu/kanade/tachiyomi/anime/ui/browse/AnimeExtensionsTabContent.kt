@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.anime.ui.browse
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Storefront
@@ -10,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -17,6 +19,8 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.extension.interactor.MediaType
 import eu.kanade.presentation.anime.browse.AnimeExtensionsContent
 import eu.kanade.presentation.anime.browse.AnimeLanguageSheet
+import eu.kanade.presentation.anime.components.AnimeLoadError
+import eu.kanade.presentation.anime.components.AnimeLoadRetrySnackbar
 import eu.kanade.presentation.browse.withMissingExtensions
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
@@ -59,15 +63,21 @@ fun Screen.AnimeExtensionsTabContent(): TabContent {
                 model.clearError()
             }
         }
-        AnimeExtensionsContent(
-            state = state,
-            contentPadding = padding,
-            onStores = openStores,
-            onInstall = model::install,
-            onUninstall = model::uninstall,
-            onTrust = model::trust,
-            onCancel = model::cancel,
-        )
+        val error = state.loadError
+        if (error != null && state.extensions == null) {
+            AnimeLoadError(error, model::retry, Modifier.padding(padding))
+        } else {
+            AnimeLoadRetrySnackbar(error, snackbar, model::retry)
+            AnimeExtensionsContent(
+                state = state,
+                contentPadding = padding,
+                onStores = openStores,
+                onInstall = model::install,
+                onUninstall = model::uninstall,
+                onTrust = model::trust,
+                onCancel = model::cancel,
+            )
+        }
         if (filtering) {
             AnimeLanguageSheet(
                 languages = state.languages,

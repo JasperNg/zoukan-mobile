@@ -1,8 +1,10 @@
 package eu.kanade.tachiyomi.anime.ui.updates
 
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
+import eu.kanade.presentation.util.ioCoroutineScope
 import eu.kanade.tachiyomi.anime.data.download.model.AnimeDownload
 import eu.kanade.tachiyomi.anime.preferences.AnimeLibraryPreferences
+import eu.kanade.tachiyomi.anime.ui.detail.AnimeLoadObserver
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeStateScreenModel
 import eu.kanade.tachiyomi.anime.ui.detail.EpisodeActions
 import eu.kanade.tachiyomi.anime.ui.detail.EpisodeBatchAction
@@ -31,6 +33,7 @@ internal class AnimeUpdatesScreenModel(
 ) : AnimeStateScreenModel<AnimeUpdatesScreenModel.State>(State()) {
     data class State(
         val loading: Boolean = true,
+        val loadError: String? = null,
         val days: Map<LocalDate, List<Group>> = emptyMap(),
         val queue: Map<Long, AnimeDownload> = emptyMap(),
         val downloaded: Set<Long> = emptySet(),
@@ -41,26 +44,29 @@ internal class AnimeUpdatesScreenModel(
         val key = "${date.toEpochDay()}-$animeId"
     }
 
-    init {
-        launchAction(onError = { mutableState.update { it.copy(loading = false) } }) {
-            // The SQL limit is on upload date. Include undated releases and use fetch time for recency.
-            val cutoff = ZonedDateTime.now().minusMonths(3).toInstant().toEpochMilli()
-            val updates = getUpdates.subscribe(
-                instant = Instant.ofEpochMilli(Long.MIN_VALUE),
-                unread = null,
-                started = null,
-                bookmarked = null,
-                hideExcludedScanlators = false,
-            ).onEmpty { emit(emptyList()) }
-            combine(updates, actions.queue) { items, queue ->
-                val recent = items.filter { it.dateFetch >= cutoff }
-                val downloaded = recent.filter { isDownloaded(it) }.mapTo(mutableSetOf()) { it.episodeId }
-                State(loading = false, days = groupUpdates(recent), queue = queue, downloaded = downloaded)
-            }.collect { result ->
-                mutableState.update { result.copy(expanded = it.expanded) }
-            }
+    private val observer = AnimeLoadObserver(
+        scope = ioCoroutineScope,
+        setError = { error -> mutableState.update { it.copy(loading = error == null, loadError = error) } },
+    ) {
+        // The SQL limit is on upload date. Include undated releases and use fetch time for recency.
+        val cutoff = ZonedDateTime.now().minusMonths(3).toInstant().toEpochMilli()
+        val updates = getUpdates.subscribe(
+            instant = Instant.ofEpochMilli(Long.MIN_VALUE),
+            unread = null,
+            started = null,
+            bookmarked = null,
+            hideExcludedScanlators = false,
+        ).onEmpty { emit(emptyList()) }
+        combine(updates, actions.queue) { items, queue ->
+            val recent = items.filter { it.dateFetch >= cutoff }
+            val downloaded = recent.filter { isDownloaded(it) }.mapTo(mutableSetOf()) { it.episodeId }
+            State(loading = false, days = groupUpdates(recent), queue = queue, downloaded = downloaded)
+        }.collect { result ->
+            mutableState.update { result.copy(expanded = it.expanded) }
         }
     }
+
+    fun retry() = observer.retry()
 
     private suspend fun isDownloaded(update: UpdatesWithRelations): Boolean {
         if (update.sourceId != MERGED_SOURCE_ID) {

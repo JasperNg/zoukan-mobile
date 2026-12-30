@@ -35,7 +35,8 @@ internal fun <T> ReorderableAnimeList(
     content: @Composable ReorderableCollectionItemScope.(T) -> Unit,
 ) {
     val displayed = remember { entries.toMutableStateList() }
-    val reorderable = rememberReorderableLazyListState(listState, padding) { from, to ->
+    val contentPadding = padding + PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+    val reorderable = rememberReorderableLazyListState(listState, contentPadding) { from, to ->
         if (from.index in displayed.indices && to.index in displayed.indices) {
             val moved = displayed.removeAt(from.index)
             displayed.add(to.index, moved)
@@ -53,7 +54,7 @@ internal fun <T> ReorderableAnimeList(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
-        contentPadding = padding + PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         itemsIndexed(displayed, key = { _, item -> id(item) }) { index, entry ->

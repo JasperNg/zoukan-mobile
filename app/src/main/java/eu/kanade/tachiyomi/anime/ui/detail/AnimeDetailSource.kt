@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.anime.preferences.AnimeLibraryPreferences
 import eu.kanade.tachiyomi.anime.source.AnimeSourceManager
 import eu.kanade.tachiyomi.animesource.model.FetchType
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import exh.source.MERGED_SOURCE_ID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -30,6 +31,9 @@ import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.time.ZonedDateTime
+
+internal fun AnimeSourceManager.webViewHeaders(sourceId: Long): Map<String, String> =
+    (get(sourceId) as? AnimeHttpSource)?.headers?.toWebViewHeaders().orEmpty()
 
 internal class AnimeDetailSource(
     val sources: AnimeSourceManager = Injekt.get(),

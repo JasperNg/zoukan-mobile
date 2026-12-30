@@ -16,6 +16,7 @@ class WebViewScreen(
     private val url: String,
     private val initialTitle: String? = null,
     private val sourceId: Long? = null,
+    private val isAnimeSource: Boolean = false,
 ) : Screen(), AssistContentScreen {
 
     private var assistUrl: String? = null
@@ -26,7 +27,7 @@ class WebViewScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
-        val screenModel = rememberScreenModel { WebViewScreenModel(sourceId) }
+        val screenModel = rememberScreenModel { WebViewScreenModel(sourceId, isAnimeSource = isAnimeSource) }
 
         WebViewScreenContent(
             onNavigateUp = { navigator.pop() },

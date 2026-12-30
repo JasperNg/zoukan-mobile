@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.core.net.toUri
 import cafe.adriel.voyager.core.model.StateScreenModel
 import eu.kanade.presentation.more.stats.StatsScreenState
+import eu.kanade.tachiyomi.anime.source.AnimeSourceManager
+import eu.kanade.tachiyomi.anime.ui.detail.rethrowIfFatal
+import eu.kanade.tachiyomi.anime.ui.detail.webViewHeaders
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.system.openInBrowser
@@ -21,22 +24,26 @@ class WebViewScreenModel(
     val sourceId: Long?,
     private val sourceManager: SourceManager = Injekt.get(),
     private val network: NetworkHelper = Injekt.get(),
+    isAnimeSource: Boolean = false,
+    animeSources: () -> AnimeSourceManager = { Injekt.get() },
 ) : StateScreenModel<StatsScreenState>(StatsScreenState.Loading) {
 
-    var headers = emptyMap<String, String>()
-
-    init {
-        sourceId?.let { sourceManager.get(it) as? HttpSource }?.let { source ->
-            try {
-                headers = source.headers.toWebViewHeaders()
-                // KMK -->
-                // Throwable, not Exception: an Error from the extension's headersBuilder() (TODO(), a class missing
-                // from the app) would crash the app instead of opening the page without the source's headers
-            } catch (e: Throwable) {
-                // KMK <--
-                logcat(LogPriority.ERROR, e) { "Failed to build headers" }
+    // Resolve on opening so extension headers never become part of saved navigation state.
+    val headers = try {
+        when {
+            sourceId == null -> emptyMap()
+            isAnimeSource -> animeSources().webViewHeaders(sourceId)
+            else -> when (val source = sourceManager.get(sourceId)) {
+                is HttpSource -> source.headers.toWebViewHeaders()
+                null -> animeSources().webViewHeaders(sourceId)
+                else -> emptyMap()
             }
         }
+    } catch (error: Throwable) {
+        // An extension may throw an Error (for example, TODO() in headersBuilder).
+        error.rethrowIfFatal()
+        logcat(LogPriority.ERROR, error) { "Failed to build headers" }
+        emptyMap()
     }
 
     fun shareWebpage(context: Context, url: String) {

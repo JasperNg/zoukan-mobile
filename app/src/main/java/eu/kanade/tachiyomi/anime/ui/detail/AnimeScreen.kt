@@ -104,7 +104,16 @@ data class AnimeScreen(val animeId: Long, val fromSource: Boolean = false) : Scr
                             val changes = model.defaultCategoryChanges()
                             if (changes == null) dialog = DetailAction.Categories else model.favorite(true, changes)
                         }
-                        DetailAction.Web -> url?.let { navigator.push(WebViewScreen(it, anime?.title)) }
+                        DetailAction.Web -> url?.let {
+                            navigator.push(
+                                WebViewScreen(
+                                    url = it,
+                                    initialTitle = anime?.title,
+                                    sourceId = state.details?.data?.infoAnime?.source,
+                                    isAnimeSource = true,
+                                ),
+                            )
+                        }
                         DetailAction.Share -> {
                             try {
                                 val intent = url?.toUri()?.toShareIntent(context, type = "text/plain")
@@ -123,7 +132,7 @@ data class AnimeScreen(val animeId: Long, val fromSource: Boolean = false) : Scr
                 },
                 onOpen = open,
                 onSearch = search,
-                onPlay = { id -> context.startActivity(AnimeRoutes.createPlayerIntent(context, animeId, id)) },
+                onPlay = { id -> model.play(animeId, id) },
                 onToggleSeen = model::toggleSeen,
                 onBatch = model::applySelection,
                 onToggleBookmark = model::toggleBookmark,

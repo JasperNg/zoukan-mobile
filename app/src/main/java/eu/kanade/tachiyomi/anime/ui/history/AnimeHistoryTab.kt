@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -15,6 +16,8 @@ import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
+import eu.kanade.presentation.anime.components.AnimeLoadRetrySnackbar
+import eu.kanade.presentation.anime.components.AnimeTabLoadError
 import eu.kanade.presentation.anime.history.AnimeHistoryScreen
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
@@ -65,12 +68,25 @@ fun AnimeHistoryContent(
             current.days.values.firstOrNull()?.firstOrNull()?.let(model::resume)
         }
     }
+    val host = rememberAnimeSnackbar(model)
+    val error = state.loadError
+    if (error != null && state.days.isEmpty()) {
+        AnimeTabLoadError(
+            message = error,
+            onRetry = model::retry,
+            modifier = modifier.testTag("anime.history"),
+            title = if (showTopBar) stringResource(MR.strings.label_recent_manga) else null,
+            mediaSwitcher = mediaSwitcher,
+        )
+        return
+    }
+    AnimeLoadRetrySnackbar(error, host, model::retry)
     AnimeHistoryScreen(
         mediaSwitcher = mediaSwitcher,
         state = state,
         modifier = modifier,
         showTopBar = showTopBar,
-        snackbarHost = rememberAnimeSnackbar(model),
+        snackbarHost = host,
         onSearch = model::search,
         onOpen = { navigator.push(AnimeScreen(it)) },
         onResume = model::resume,

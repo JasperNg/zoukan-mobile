@@ -3,6 +3,7 @@ package eu.kanade.presentation.anime.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -112,11 +114,14 @@ internal fun AnimeEntry(
             .background(if (selected) colors.secondary else Color.Transparent)
             .padding(4.dp),
     ) {
-        Box(
+        BoxWithConstraints(
             Modifier.fillMaxWidth()
                 .aspectRatio(if (mode == LibraryDisplayMode.ComfortableGridPanorama) 3f / 2 else 2f / 3)
                 .clip(MaterialTheme.shapes.extraSmall),
         ) {
+            // Compact titles share the row with a 28 dp button, 6 dp margin and 16 dp title padding.
+            val minResumeWidth = if (compact) 50.dp + 56.dp * LocalDensity.current.fontScale else 44.dp
+            val showResume = maxWidth >= minResumeWidth
             cover(Modifier.fillMaxSize().alpha(if (selected) GRID_SELECTED_COVER_ALPHA else 1f))
             if (compact) {
                 Box(
@@ -136,9 +141,9 @@ internal fun AnimeEntry(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (resume != null) Box(Modifier.padding(end = 6.dp, bottom = 6.dp)) { resume(true) }
+                    if (showResume && resume != null) Box(Modifier.padding(end = 6.dp, bottom = 6.dp)) { resume(true) }
                 }
-            } else if (resume != null) {
+            } else if (showResume && resume != null) {
                 Box(Modifier.align(Alignment.BottomEnd).padding(6.dp)) { resume(false) }
             }
             Box(Modifier.align(Alignment.TopStart).padding(4.dp)) { badge() }

@@ -144,7 +144,7 @@ class BrowseAnimeSourceScreen(
                     source = source,
                     contentPadding = padding,
                     results = results,
-                    onClick = { if (selection == null) navigator.openAnime(it) else model.toggle(it) },
+                    onClick = { if (selection == null) navigator.openAnime(it, fromSource = true) else model.toggle(it) },
                     onLongClick = model::toggle,
                     onReset = { model.show(AnimeListing(state.listing?.query.orEmpty())) },
                 )

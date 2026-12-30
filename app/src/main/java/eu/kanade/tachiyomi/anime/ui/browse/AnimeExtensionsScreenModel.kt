@@ -8,12 +8,12 @@ import eu.kanade.domain.anime.extension.interactor.RefreshAnimeExtensionStores
 import eu.kanade.domain.anime.extension.model.AnimeExtensions
 import eu.kanade.tachiyomi.anime.extension.AnimeExtensionManager
 import eu.kanade.tachiyomi.anime.preferences.AnimeSourcePreferences
+import eu.kanade.tachiyomi.anime.ui.detail.AnimeLoadObserver
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -38,26 +38,29 @@ class AnimeExtensionsScreenModel(
         val installs: Map<String, InstallStep> = emptyMap(),
         val refreshing: Boolean = false,
         val error: String? = null,
+        val loadError: String? = null,
     )
 
     private var loaded = false
     private val installs = mutableMapOf<String, Job>()
 
-    init {
-        screenModelScope.launch {
-            combine(
-                getExtensions.subscribe(),
-                getLanguages.subscribe(),
-                preferences.enabledLanguages().changes(),
-            ) { extensions, languages, enabled -> Triple(extensions, languages, enabled) }
-                .catch { error -> mutableState.update { it.copy(error = error.message ?: error.toString()) } }
-                .collect { (extensions, languages, enabled) ->
-                    mutableState.update {
-                        it.copy(extensions = extensions, languages = languages, enabledLanguages = enabled)
-                    }
+    private val observer = AnimeLoadObserver(
+        scope = screenModelScope,
+        setError = { error -> mutableState.update { it.copy(loadError = error) } },
+    ) {
+        combine(
+            getExtensions.subscribe(),
+            getLanguages.subscribe(),
+            preferences.enabledLanguages().changes(),
+        ) { extensions, languages, enabled -> Triple(extensions, languages, enabled) }
+            .collect { (extensions, languages, enabled) ->
+                mutableState.update {
+                    it.copy(extensions = extensions, languages = languages, enabledLanguages = enabled)
                 }
-        }
+            }
     }
+
+    fun retry() = observer.retry()
 
     // The parent composes all tab descriptors up front. Wait until this page is shown before fetching an index.
     fun load() {
@@ -66,6 +69,7 @@ class AnimeExtensionsScreenModel(
     }
 
     fun refresh(updateStores: Boolean = true) {
+        if (state.value.loadError != null) retry()
         if (state.value.refreshing) return
         mutableState.update { it.copy(refreshing = true, error = null) }
         perform {

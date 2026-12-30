@@ -1,6 +1,5 @@
 package eu.kanade.tachiyomi.anime.ui.download
 
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -20,7 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -35,7 +33,6 @@ import tachiyomi.i18n.ank.ANKMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
-import tachiyomi.presentation.core.util.plus
 
 class AnimeDownloadQueueScreen : Screen() {
     @Composable
@@ -78,7 +75,7 @@ class AnimeDownloadQueueScreen : Screen() {
                 ReorderableAnimeList(
                     entries = queue,
                     id = { it.episode.id },
-                    padding = padding + PaddingValues(bottom = 88.dp),
+                    padding = padding,
                     onMove = model::changeOrder,
                 ) { download ->
                     AnimeDownloadItem(

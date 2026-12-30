@@ -1,6 +1,7 @@
 package eu.kanade.presentation.anime.library
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,10 +31,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.anime.components.AnimeBadges
 import eu.kanade.presentation.anime.components.AnimeEmpty
 import eu.kanade.presentation.anime.components.AnimeLibraryEntry
+import eu.kanade.presentation.anime.components.AnimeLoadError
 import eu.kanade.presentation.library.components.CommonMangaItemDefaults
 import eu.kanade.tachiyomi.anime.preferences.AnimeLibraryPreferences
 import eu.kanade.tachiyomi.anime.ui.library.AnimeLibraryItem
@@ -58,6 +61,7 @@ internal fun AnimeLibraryContent(
     padding: PaddingValues,
     refreshing: Boolean,
     onRefresh: () -> Unit,
+    onRetry: () -> Unit,
     onCategory: (Long) -> Unit,
     onClick: (Long) -> Unit,
     onLongClick: (Long) -> Unit,
@@ -66,6 +70,10 @@ internal fun AnimeLibraryContent(
     onResetFilters: () -> Unit,
     onShowHidden: () -> Unit,
 ) {
+    if (state.loadError != null && state.pages.isEmpty()) {
+        AnimeLoadError(state.loadError, onRetry, Modifier.padding(padding))
+        return
+    }
     if (state.loading) {
         LoadingScreen()
         return
@@ -223,29 +231,38 @@ private fun LibraryEntries(
     content: @Composable (AnimeLibraryItem) -> Unit,
 ) {
     val list = mode == LibraryDisplayMode.List
-    val cells = when {
-        list -> GridCells.Fixed(1)
-        columns > 0 -> GridCells.Fixed(columns)
-        else -> GridCells.Adaptive(128.dp)
-    }
-    FastScrollLazyVerticalGrid(
-        columns = cells,
-        modifier = Modifier.fillMaxSize().testTag("anime.library.items"),
-        contentPadding = PaddingValues(if (list) 0.dp else 8.dp),
-        verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else CommonMangaItemDefaults.GridVerticalSpacer),
-        horizontalArrangement = Arrangement.spacedBy(CommonMangaItemDefaults.GridHorizontalSpacer),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) { showGlobal() }
-        if (entries.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                AnimeEmpty(
-                    message = stringResource(if (empty) MR.strings.information_empty_library else MR.strings.information_no_manga_category),
-                    action = emptyActions,
-                )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val cells = when {
+            list -> GridCells.Fixed(1)
+            columns > 0 -> GridCells.Fixed(animeGridColumns(columns, maxWidth))
+            else -> GridCells.Adaptive(128.dp)
+        }
+        FastScrollLazyVerticalGrid(
+            columns = cells,
+            modifier = Modifier.fillMaxSize().testTag("anime.library.items"),
+            contentPadding = PaddingValues(if (list) 0.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else CommonMangaItemDefaults.GridVerticalSpacer),
+            horizontalArrangement = Arrangement.spacedBy(CommonMangaItemDefaults.GridHorizontalSpacer),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) { showGlobal() }
+            if (entries.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    AnimeEmpty(
+                        message = stringResource(if (empty) MR.strings.information_empty_library else MR.strings.information_no_manga_category),
+                        action = emptyActions,
+                    )
+                }
+            }
+            items(entries, key = { it.id }, contentType = { mode }) { item ->
+                content(item)
             }
         }
-        items(entries, key = { it.id }, contentType = { mode }) { item ->
-            content(item)
-        }
     }
+}
+
+// Allow a 96 dp cover plus 4 dp of padding on either side of each tile.
+internal fun animeGridColumns(requested: Int, width: Dp): Int {
+    val gap = CommonMangaItemDefaults.GridHorizontalSpacer
+    val capacity = ((width - 16.dp + gap) / (104.dp + gap)).toInt().coerceAtLeast(1)
+    return requested.coerceIn(1, capacity)
 }

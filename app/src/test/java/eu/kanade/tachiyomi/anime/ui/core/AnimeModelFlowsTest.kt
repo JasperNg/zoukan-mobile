@@ -38,6 +38,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -97,6 +98,34 @@ class AnimeModelFlowsTest {
         }
     }
 
+    @Test
+    fun `history distinguishes failed observation from empty history after retry`() {
+        val history = mockk<GetHistory> {
+            every { subscribe("", null, null, null) } returns flow { throw IOException("offline") } andThen flowOf(emptyList())
+        }
+        withModel({ AnimeHistoryScreenModel(history, mockk(), mockk()) }) { model ->
+            model.state.first { !it.loading }.loadError shouldBe "offline"
+            model.search("title")
+            model.retry()
+            val ready = model.state.first { !it.loading && it.loadError == null }
+            ready.query shouldBe "title"
+            ready.hasHistory shouldBe false
+        }
+    }
+
+    @Test
+    fun `updates retry rebuilds a flow that failed during creation`() {
+        val updates = mockk<GetUpdates> {
+            every { subscribe(any(), null, null, null, false) } throws IOException("offline") andThen flowOf(emptyList())
+        }
+        val actions = mockk<EpisodeActions> { every { queue } returns flowOf(emptyMap()) }
+        withModel({ AnimeUpdatesScreenModel(updates, actions, mockk(), mockk(), mockk()) }) { model ->
+            model.state.first { !it.loading }.loadError shouldBe "offline"
+            model.retry()
+            model.state.first { !it.loading && it.loadError == null }.days.isEmpty() shouldBe true
+        }
+    }
+
     private val anime = Anime.create().copy(
         id = 7,
         source = 20,
@@ -138,7 +167,9 @@ class AnimeModelFlowsTest {
         }
         val row = LibraryManga(anime, listOf(1), 12, 3, 0, 0, 0, 0, 0, 0, 0)
         val other = row.copy(manga = anime.copy(id = 8, ogTitle = "Forest"), categories = listOf(2))
-        val library = mockk<GetLibraryManga> { every { subscribe() } returns flowOf(listOf(row, other)) }
+        val library = mockk<GetLibraryManga> {
+            every { subscribe() } throws IOException("offline") andThen flowOf(listOf(row, other))
+        }
         val tracks = mockk<GetTracksPerManga> { every { subscribe() } returns flowOf(emptyMap()) }
         val downloads = mockk<AnimeDownloadManager> { every { queueState } returns MutableStateFlow(emptyList()) }
         withModel({
@@ -162,7 +193,9 @@ class AnimeModelFlowsTest {
                 preferences = pref,
             )
         }) { model ->
-            model.state.first { !it.loading }.pages.single().items.single().id shouldBe 7L
+            model.state.first { !it.loading }.loadError shouldBe "offline"
+            model.retry()
+            model.state.first { !it.loading && it.loadError == null }.pages.single().items.single().id shouldBe 7L
             pref.showHiddenCategories().set(true)
             model.state.first { it.pages.size == 2 }
             model.toggle(8)
