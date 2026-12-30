@@ -14,8 +14,10 @@ import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.domain.extension.interactor.MediaType
 import eu.kanade.presentation.anime.browse.AnimeExtensionsContent
 import eu.kanade.presentation.anime.browse.AnimeLanguageSheet
+import eu.kanade.presentation.browse.withMissingExtensions
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import kotlinx.collections.immutable.persistentListOf
@@ -75,4 +77,7 @@ fun Screen.AnimeExtensionsTabContent(): TabContent {
             )
         }
     }
+        // KMK -->
+        .withMissingExtensions(MediaType.ANIME)
+    // KMK <--
 }

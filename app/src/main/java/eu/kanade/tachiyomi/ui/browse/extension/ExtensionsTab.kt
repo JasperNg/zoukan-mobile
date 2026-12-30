@@ -17,7 +17,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.domain.extension.interactor.MediaType
 import eu.kanade.presentation.browse.ExtensionScreen
+import eu.kanade.presentation.browse.withMissingExtensions
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
@@ -120,6 +122,9 @@ fun extensionsTab(
             }
         },
     )
+        // KMK -->
+        .withMissingExtensions(MediaType.MANGA)
+    // KMK <--
 }
 
 @Composable

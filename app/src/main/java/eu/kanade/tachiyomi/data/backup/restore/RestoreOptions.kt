@@ -15,6 +15,9 @@ data class RestoreOptions(
     val savedSearchesFeeds: Boolean = true,
     // SY <--
     val customButtons: Boolean = true,
+    // KMK -->
+    val installMissingExtensions: Boolean = false,
+    // KMK <--
 ) {
 
     fun asBooleanArray() = booleanArrayOf(
@@ -27,6 +30,9 @@ data class RestoreOptions(
         savedSearchesFeeds,
         // SY <--
         customButtons,
+        // KMK -->
+        installMissingExtensions,
+        // KMK <--
     )
 
     fun canRestore() =
@@ -90,6 +96,9 @@ data class RestoreOptions(
             savedSearchesFeeds = array[5],
             // SY <--
             customButtons = array.getOrElse(6) { true },
+            // KMK -->
+            installMissingExtensions = array.getOrElse(7) { false },
+            // KMK <--
         )
     }
 

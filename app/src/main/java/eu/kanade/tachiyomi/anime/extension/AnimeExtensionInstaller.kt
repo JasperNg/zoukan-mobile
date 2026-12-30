@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.network.GET
@@ -34,6 +35,10 @@ class AnimeExtensionInstaller(
     private val loader: AnimeExtensionLoader,
     private val network: NetworkHelper,
     private val notifier: AnimeExtensionInstallNotifier,
+    // KMK -->
+    private val installerMode: () -> BasePreferences.ExtensionInstaller,
+    private val installSystem: suspend (File, BasePreferences.ExtensionInstaller) -> InstallStep,
+    // KMK <--
 ) {
     private val installing = ConcurrentHashMap<String, Job>()
 
@@ -78,8 +83,9 @@ class AnimeExtensionInstaller(
                 }
                 currentCoroutineContext().ensureActive()
                 emit(InstallStep.Installing)
-                loader.install(apk, extension)
-                emit(InstallStep.Installed)
+                // KMK -->
+                emit(installDownloaded(apk, extension))
+                // KMK <--
             } finally {
                 apk.delete()
             }
@@ -92,6 +98,19 @@ class AnimeExtensionInstaller(
         logcat(LogPriority.ERROR, error) { "Anime extension installation failed" }
         emit(InstallStep.Error)
     }.flowOn(Dispatchers.IO)
+
+    // KMK -->
+    internal suspend fun installDownloaded(apk: File, extension: AnimeExtension.Available): InstallStep {
+        val mode = installerMode()
+        if (mode == BasePreferences.ExtensionInstaller.PRIVATE) {
+            loader.install(apk, extension)
+            return InstallStep.Installed
+        }
+        // The manager reloads the installed package through TrustAnimeExtension after success.
+        loader.verify(apk, extension)
+        return installSystem(apk, mode)
+    }
+    // KMK <--
 
     fun cancelInstall(pkgName: String) {
         installing[pkgName]?.cancel()

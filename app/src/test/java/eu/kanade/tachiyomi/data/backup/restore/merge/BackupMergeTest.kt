@@ -202,6 +202,66 @@ class BackupMergeTest {
         ).restore(selected, scope, options)
     }
 
+    // KMK -->
+    @Test
+    fun `opted in restore imports both empty catalogs and retains existing store keys and library data`() = runTest {
+        val fire = 6084907896154116083L
+        val pahe = 9163675745699695675L
+        val books = store("Keiyoushi").copy(indexUrl = "https://books.example/index.pb", isLegacy = false)
+        val shows = store("Yuzono")
+        val archive = Backup(
+            backupManga = listOf(BackupManga(fire, "/fire", "MangaFire", customTitle = "Keep book")),
+            backupAnime = listOf(BackupAnime(pahe, "/pahe", "AnimePahe", customTitle = "Keep show")),
+            backupExtensionStores = listOf(books),
+            backupAnimeExtensionStores = listOf(shows),
+        )
+        val options = RestoreOptions(installMissingExtensions = true)
+        manga.extensionStores.isEmpty() shouldBe true
+        anime.extensionStores.isEmpty() shouldBe true
+        restore(codec.encode(archive, BackupScope.UNIFIED), options = options)
+        val conflict = archive.copy(
+            backupManga = listOf(BackupManga(fire, "/fire", "Other", customTitle = "Other")),
+            backupAnime = listOf(BackupAnime(pahe, "/pahe", "Other", customTitle = "Other")),
+            backupExtensionStores = listOf(books.copy(signingKey = "other"), store("Extra")),
+            backupAnimeExtensionStores = listOf(shows.copy(signingKey = "other"), store("Extra")),
+        )
+        restore(codec.encode(conflict, BackupScope.UNIFIED), options = options)
+        manga.extensionStores.map { it.signingKey } shouldBe listOf("Keiyoushi", "Extra")
+        anime.extensionStores.map { it.signingKey } shouldBe listOf("Yuzono", "Extra")
+        manga.row(fire, "/fire").customTitle shouldBe "Keep book"
+        anime.row(pahe, "/pahe").customTitle shouldBe "Keep show"
+        errors shouldBe emptyList()
+    }
+    // KMK <--
+
+    // KMK -->
+    @Test
+    fun `installing after restore keeps local progress even when imported progress is higher`() = runTest {
+        seed()
+        val book = manga.row(7, "/entry")
+        val show = anime.row(7, "/entry")
+        val chapters = book.items.toMap()
+        val episodes = show.items.toMap()
+        val reading = book.history.toMap()
+        val viewing = show.history.toMap()
+        val trackers = book.tracks.toMap() to show.tracks.toMap()
+        restore(codec.encode(incoming, BackupScope.UNIFIED), options = RestoreOptions(installMissingExtensions = true))
+        book.items.filterKeys { it in chapters } shouldBe chapters
+        show.items.filterKeys { it in episodes } shouldBe episodes
+        book.history.filterKeys { it in reading } shouldBe reading
+        show.history.filterKeys { it in viewing } shouldBe viewing
+        book.historyAt("3") shouldBe LocalHistory(100, 50)
+        show.historyAt("3") shouldBe LocalHistory(456, 123)
+        book.tracks.filterKeys { it in trackers.first } shouldBe trackers.first
+        show.tracks.filterKeys { it in trackers.second } shouldBe trackers.second
+        book.items.containsKey("3") shouldBe true
+        show.items.containsKey("3") shouldBe true
+        book.customTitle shouldBe "My book"
+        show.customTitle shouldBe "My show"
+        errors shouldBe emptyList()
+    }
+    // KMK <--
+
     private suspend fun seed() {
         restore(codec.encode(local, BackupScope.UNIFIED))
         errors shouldBe emptyList()

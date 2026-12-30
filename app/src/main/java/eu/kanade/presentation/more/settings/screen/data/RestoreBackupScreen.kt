@@ -95,10 +95,27 @@ class RestoreBackupScreen(
                     item {
                         SectionCard {
                             Text(
-                                text = stringResource(KMR.strings.backup_restore_merge_info),
+                                // KMK -->
+                                text = stringResource(
+                                    if (state.options.installMissingExtensions) {
+                                        KMR.strings.restore_missing_preserve_progress
+                                    } else {
+                                        KMR.strings.backup_restore_merge_info
+                                    },
+                                ),
+                                // KMK <--
                                 modifier = Modifier.padding(MaterialTheme.padding.medium),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
+                            // KMK -->
+                            LabeledCheckbox(
+                                label = stringResource(KMR.strings.restore_install_missing_extensions),
+                                checked = state.options.installMissingExtensions,
+                                onCheckedChange = { checked ->
+                                    model.toggle({ options, value -> options.copy(installMissingExtensions = value) }, checked)
+                                },
+                            )
+                            // KMK <--
                             RestoreOptions.options.filter { it.getter(state.available) }.forEach { option ->
                                 LabeledCheckbox(
                                     label = stringResource(option.label),

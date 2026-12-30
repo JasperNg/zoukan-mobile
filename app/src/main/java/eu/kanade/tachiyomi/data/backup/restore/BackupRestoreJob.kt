@@ -12,6 +12,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import eu.kanade.domain.extension.interactor.InstallMissingExtensions
 import eu.kanade.tachiyomi.data.BackupRestoreStatus
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
 import eu.kanade.tachiyomi.data.notification.Notifications
@@ -25,6 +26,7 @@ import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -54,7 +56,9 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
         setForegroundSafely()
 
         return try {
-            BackupRestorer(context, notifier, isSync).restore(uri, options, scopeOf(inputData))
+            // KMK -->
+            BackupRestorer(context, notifier, isSync, ::installExtensions).restore(uri, options, scopeOf(inputData))
+            // KMK <--
             Result.success()
         } catch (e: Exception) {
             if (e is CancellationException) {
@@ -72,6 +76,21 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
             // KMK <--
         }
     }
+
+    // KMK -->
+    private suspend fun installExtensions(scope: RestoreScope): String = try {
+        with(notifier) {
+            showRestoreProgress(context.stringResource(KMR.strings.missing_extensions_title))
+                .show(Notifications.ID_RESTORE_PROGRESS)
+        }
+        val result = Injekt.get<InstallMissingExtensions>().afterRestore(scope)
+        context.stringResource(KMR.strings.missing_extensions_summary, result.installed, result.remaining)
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        logcat(LogPriority.ERROR, e)
+        context.stringResource(KMR.strings.missing_extensions_error)
+    }
+    // KMK <--
 
     override suspend fun getForegroundInfo(): ForegroundInfo {
         return ForegroundInfo(

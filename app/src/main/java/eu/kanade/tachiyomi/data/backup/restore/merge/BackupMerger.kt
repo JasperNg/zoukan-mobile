@@ -87,9 +87,17 @@ internal class BackupMerger(
         for (entry in entries) {
             currentCoroutineContext().ensureActive()
             try {
-                val (local, isNew) = transaction { mergeEntry(entry, categoryIds) }
+                // KMK -->
+                val (local, isNew) = transaction {
+                    mergeEntry(entry, categoryIds, preserveExisting = options.installMissingExtensions)
+                }
+                // KMK <--
                 entry.id?.let { localIds.putIfAbsent(it, local.id) }
-                if (entry.parentId != null && local.parentId == null) parents += local.id to entry.parentId
+                // KMK -->
+                if (entry.parentId != null && local.parentId == null && (isNew || !options.installMissingExtensions)) {
+                    parents += local.id to entry.parentId
+                }
+                // KMK <--
                 if (entry.references.isNotEmpty()) references += local.id to entry.references
                 restoreMetadata(local.id, entry.data, isNew)
             } catch (e: CancellationException) {
@@ -120,11 +128,18 @@ internal class BackupMerger(
     private fun <E, I> RestoreStore<E, I>.mergeEntry(
         entry: ImportedEntry<E, I>,
         categoryIds: Map<Long, Long>,
+        // KMK -->
+        preserveExisting: Boolean,
+        // KMK <--
     ): Pair<LocalEntry, Boolean> {
         val existing = findEntry(entry.key)
         val local = if (existing == null) {
             LocalEntry(insertEntry(entry.data, entry.key), entry.favorite, entry.notes)
+            // KMK -->
+        } else if (preserveExisting) {
+            existing
         } else {
+            // KMK <--
             val addAt = entry.dateAdded.takeIf { entry.favorite && !existing.favorite }
             val notes = entry.notes.takeIf { existing.notes.isBlank() && it.isNotBlank() }
             if (addAt != null || notes != null) updateEntry(existing.id, addAt, notes)
@@ -138,19 +153,26 @@ internal class BackupMerger(
         if (entry.excludedScanlators.isNotEmpty()) {
             (entry.excludedScanlators.toSet() - excludedScanlators(id)).forEach { excludeScanlator(id, it) }
         }
-        if (entry.items.isNotEmpty() || entry.history.isNotEmpty()) mergeItems(id, entry)
-        if (entry.tracking.isNotEmpty()) mergeTracking(id, entry.tracking, entry.title)
+        // KMK -->
+        val keepProgress = existing != null && preserveExisting
+        if (entry.items.isNotEmpty() || entry.history.isNotEmpty()) mergeItems(id, entry, keepProgress)
+        if (entry.tracking.isNotEmpty()) mergeTracking(id, entry.tracking, entry.title, keepProgress)
+        // KMK <--
         return local to (existing == null)
     }
 
-    private fun <E, I> RestoreStore<E, I>.mergeItems(id: Long, entry: ImportedEntry<E, I>) {
+    // KMK -->
+    private fun <E, I> RestoreStore<E, I>.mergeItems(id: Long, entry: ImportedEntry<E, I>, keepProgress: Boolean) {
+        // KMK <--
         val byUrl = items(id).toMutableMap()
         for (item in entry.items) {
             val old = byUrl[item.url]
             val incoming = item.progress
             if (old == null) {
                 byUrl[item.url] = LocalItem(insertItem(id, item.data), incoming)
-            } else {
+                // KMK -->
+            } else if (!keepProgress) {
+                // KMK <--
                 val progress = Progress(
                     complete = old.progress.complete || incoming.complete,
                     bookmark = old.progress.bookmark || incoming.bookmark,
@@ -168,6 +190,9 @@ internal class BackupMerger(
         for ((url, copies) in entry.history.groupBy { it.url }) {
             val itemId = byUrl[url]?.id ?: continue
             val old = existing[itemId]
+            // KMK -->
+            if (keepProgress && old != null) continue
+            // KMK <--
             val timestamp = maxOf(old?.timestamp ?: 0L, copies.maxOf { it.lastRead })
             val duration = maxOf(old?.duration ?: 0L, copies.maxOf { it.readDuration })
             if (old == null || timestamp > old.timestamp || duration > old.duration) {
@@ -177,14 +202,23 @@ internal class BackupMerger(
         }
     }
 
-    private fun <E, I> RestoreStore<E, I>.mergeTracking(id: Long, imported: List<ImportedTrack>, title: String) {
+    // KMK -->
+    private fun <E, I> RestoreStore<E, I>.mergeTracking(
+        id: Long,
+        imported: List<ImportedTrack>,
+        title: String,
+        keepProgress: Boolean,
+    ) {
+        // KMK <--
         val existing = tracks(id).associateBy { it.trackerId to it.remoteId }
         val services = existing.values.mapTo(mutableSetOf()) { it.trackerId }
         for ((key, copies) in imported.groupBy { it.trackerId to it.remoteId }) {
             val old = existing[key]
             val progress = copies.maxOf { it.progress }
             if (old != null) {
-                if (progress > old.progress) advanceTrack(old.id, progress)
+                // KMK -->
+                if (!keepProgress && progress > old.progress) advanceTrack(old.id, progress)
+                // KMK <--
             } else if (services.add(key.first)) {
                 insertTrack(id, copies.first().copy(progress = progress))
             } else {

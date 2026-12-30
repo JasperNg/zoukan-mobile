@@ -21,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 import logcat.LogPriority
 import mihon.domain.extension.interactor.GetExtensionStores
 import mihon.domain.extension.model.ExtensionStore
+import mihon.domain.extension.model.NO_SIGNING_KEY
 import mihon.domain.extension.model.label
 import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.injectLazy
@@ -120,19 +121,23 @@ internal object ExtensionLoader {
     }
 
     // KMK -->
-    /**
-     * Returns false if the extension apk in [file] would replace an installed extension that is signed by
-     * another key. Both Android and [installPrivateExtensionFile] refuse such an update, so callers can stop
-     * early and tell the user why.
-     */
-    fun isSignedLikeInstalled(context: Context, file: File): Boolean {
+    /** Check catalog identity and any existing installation before handing an APK to the installer. */
+    fun matchesExtension(context: Context, file: File, expected: Extension): Boolean {
         val extension = context.packageManager.getPackageArchiveInfo(file.absolutePath, PACKAGE_FLAGS)
-            ?: return true
-        val currentExtension = getExtensionPackageInfoFromPkgName(context, extension.packageName)
-            ?: return true
-        val extensionSignatures = getSignatures(extension) ?: return true
-        val currentSignatures = getSignatures(currentExtension) ?: return true
-        return extensionSignatures.containsAll(currentSignatures)
+            ?: return false
+        if (!isPackageAnExtension(extension) || extension.packageName != expected.pkgName ||
+            PackageInfoCompat.getLongVersionCode(extension) != expected.versionCode
+        ) {
+            return false
+        }
+        val signatures = getSignatures(extension) ?: return false
+        if (expected.signatureHash != NO_SIGNING_KEY &&
+            signatures.none { it.equals(expected.signatureHash, ignoreCase = true) }
+        ) {
+            return false
+        }
+        val current = getExtensionPackageInfoFromPkgName(context, extension.packageName) ?: return true
+        return signatures.containsAll(getSignatures(current) ?: return false)
     }
     // KMK <--
 

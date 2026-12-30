@@ -62,7 +62,8 @@ class AnimeExtensionLoader(
     private fun getPrivateExtensionDir(context: Context) = File(context.filesDir, "anime-exts")
 
     /** Verify the selected store, package and existing signer before replacing any executable code. */
-    internal suspend fun install(file: File, expected: AnimeExtension.Available) = withContext(Dispatchers.IO) {
+    // KMK -->
+    internal suspend fun verify(file: File, expected: AnimeExtension.Available) = withContext(Dispatchers.IO) {
         val extension = requireNotNull(context.packageManager.getPackageArchiveInfo(file.absolutePath, PACKAGE_FLAGS))
         require(isPackageAnExtension(extension) && extension.packageName == expected.pkgName)
         require(PackageInfoCompat.getLongVersionCode(extension) == expected.versionCode)
@@ -77,7 +78,11 @@ class AnimeExtensionLoader(
         val metadata = requireNotNull(extension.applicationInfo?.metaData)
         require(!extension.versionName.isNullOrBlank() && !metadata.getString(METADATA_SOURCE_CLASS).isNullOrBlank())
         require(extension.libraryVersion() in SUPPORTED_LIB_VERSIONS)
+    }
 
+    internal suspend fun install(file: File, expected: AnimeExtension.Available) = withContext(Dispatchers.IO) {
+        verify(file, expected)
+        // KMK <--
         val target = privateExtensionFile(expected.pkgName)
         val staged = File(target.parentFile, "${target.name}.part")
         try {

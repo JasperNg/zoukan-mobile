@@ -99,7 +99,9 @@ class ShizukuInstaller(private val service: Service) : Installer(service) {
             return
         }
 
-        if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+        // KMK -->
+        if (ShizukuStatus.isReady()) {
+            // KMK <--
             Shizuku.bindUserService(shizukuArgs, connection)
         } else {
             Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)

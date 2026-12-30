@@ -32,6 +32,11 @@ internal class BackupTestLibraries(context: Context) : AutoCloseable {
     val animeStore = SqlAnimeRestoreStore(anime, animeEdits)
 
     private val fixtureSources = mutableSetOf(MANGA_SOURCE, ANIME_SOURCE, LEGACY_SOURCE)
+    // KMK -->
+    fun trackSources(ids: Collection<Long>) {
+        fixtureSources.addAll(ids)
+    }
+    // KMK <--
     private val originalManga = readManga()
     private val originalAnime = readAnime()
 

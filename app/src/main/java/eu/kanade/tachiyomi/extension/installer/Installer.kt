@@ -103,6 +103,9 @@ abstract class Installer(private val service: Service) {
             return
         }
         val nextEntry = synchronized(queue) {
+            // KMK -->
+            if (waitingInstall.load() != null) return
+            // KMK <--
             if (queue.isEmpty()) {
                 service.stopSelf()
                 return
@@ -123,7 +126,9 @@ abstract class Installer(private val service: Service) {
         LocalBroadcastManager.getInstance(service).unregisterReceiver(cancelReceiver)
         val remaining = synchronized(queue) { queue.toList().also { queue.clear() } }
         remaining.forEach { extensionManager.updateInstallStep(it.downloadId, InstallStep.Error) }
-        waitingInstall.store(null)
+        // KMK -->
+        waitingInstall.exchange(null)?.let { extensionManager.updateInstallStep(it.downloadId, InstallStep.Error) }
+        // KMK <--
     }
 
     protected fun getActiveEntry(): Entry? = waitingInstall.load()

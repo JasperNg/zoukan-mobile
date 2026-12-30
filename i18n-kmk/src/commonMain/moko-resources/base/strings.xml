@@ -269,4 +269,22 @@
     <string name="backup_all_read_seen">All read and watched entries</string>
     <string name="backup_custom_buttons">Custom player buttons</string>
     <string name="backup_anime_extensions">Anime extension APKs for export only</string>
+    <!-- Missing library extensions -->
+    <string name="restore_missing_preserve_progress">Restore adds missing entries, categories and stores. Existing entries keep their edits and progress.</string>
+    <string name="restore_install_missing_extensions">Install missing extensions after restore</string>
+    <string name="missing_extensions_title">Install missing extensions</string>
+    <string name="missing_extensions_single">1 missing extension for your library</string>
+    <string name="missing_extensions_count">%1$d missing extensions for your library</string>
+    <string name="missing_extensions_review">Review &amp; install</string>
+    <string name="missing_extensions_ready">Shizuku ready for silent installation</string>
+    <string name="missing_extensions_not_ready">Shizuku needs to be running and have permission to install extensions.</string>
+    <string name="missing_extensions_setup">For silent system installs, choose Shizuku in Advanced settings.</string>
+    <string name="missing_extensions_unavailable">Sources unavailable in your stores</string>
+    <string name="missing_extensions_empty">All library sources are available.</string>
+    <string name="missing_extensions_install">Install selected</string>
+    <string name="missing_extensions_summary">Extensions installed %1$d · Still missing %2$d</string>
+    <string name="missing_extension_identity_mismatch">The downloaded APK for %1$s does not match the store listing or the installed signing key.</string>
+    <string name="missing_extensions_error">Could not check missing extensions. Try again from Browse.</string>
+    <string name="missing_extensions_progress">%1$d of %2$d · %3$s</string>
+    <string name="missing_extensions_failed">Could not install %1$s</string>
 </resources>

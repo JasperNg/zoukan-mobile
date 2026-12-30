@@ -17,9 +17,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
 import logcat.LogPriority
@@ -93,13 +95,13 @@ internal class ExtensionInstaller(
                     }
 
                 // KMK -->
-                if (!ExtensionLoader.isSignedLikeInstalled(context, tmpFile)) {
+                if (!ExtensionLoader.matchesExtension(context, tmpFile, extension)) {
                     logcat(LogPriority.ERROR) {
-                        "Downloaded ${extension.pkgName} is signed by another key than the installed extension"
+                        "Downloaded ${extension.pkgName} does not match the catalog or installed signer"
                     }
                     withUIContext {
                         context.toast(
-                            context.stringResource(KMR.strings.ext_update_signature_mismatch, extension.name),
+                            context.stringResource(KMR.strings.missing_extension_identity_mismatch, extension.name),
                             Toast.LENGTH_LONG,
                         )
                     }
@@ -107,8 +109,8 @@ internal class ExtensionInstaller(
                     tmpFile.delete()
                     return@launch
                 }
+                ensureActive()
                 // KMK <--
-
                 step.value = InstallStep.Installing
                 installApk(downloadId, tmpFile)
             } catch (e: Exception) {
@@ -128,8 +130,10 @@ internal class ExtensionInstaller(
 
         return step.asStateFlow()
             .onCompletion {
-                activeJobs.remove(pkgName)
-                activeSteps.remove(downloadId)
+                // KMK -->
+                activeJobs.remove(pkgName, job)
+                activeSteps.remove(downloadId, step)
+                // KMK <--
                 job.cancel()
             }
     }
@@ -139,8 +143,14 @@ internal class ExtensionInstaller(
      *
      * @param tempFile The file of the extension to install. Delete after use.
      */
-    private fun installApk(downloadId: Long, tempFile: File) {
-        when (val installer = extensionInstaller.get()) {
+    // KMK -->
+    private fun installApk(
+        downloadId: Long,
+        tempFile: File,
+        installer: BasePreferences.ExtensionInstaller = extensionInstaller.get(),
+    ) {
+        when (installer) {
+            // KMK <--
             BasePreferences.ExtensionInstaller.LEGACY -> {
                 val intent = Intent(context, ExtensionInstallActivity::class.java)
                     .setDataAndType(tempFile.getUriCompat(context), APK_MIME)
@@ -179,6 +189,9 @@ internal class ExtensionInstaller(
      * Cancels extension install and remove from download manager and installer.
      */
     fun cancelInstall(pkgName: String) {
+        // KMK -->
+        activeSteps[pkgName.toDownloadId()]?.value = InstallStep.Idle
+        // KMK <--
         activeJobs.remove(pkgName)?.cancel()
         Installer.cancelInstallQueue(context, /* KMK --> */ pkgName.toDownloadId() /* KMK <-- */)
     }
@@ -209,6 +222,24 @@ internal class ExtensionInstaller(
     fun updateInstallStep(downloadId: Long, step: InstallStep) {
         activeSteps[downloadId]?.let { it.value = step }
     }
+
+    // KMK -->
+    // Manga download IDs occupy the unsigned 32-bit range.
+    private val nextId = java.util.concurrent.atomic.AtomicLong(1L shl 32)
+
+    suspend fun installDownloadedApk(file: File, mode: BasePreferences.ExtensionInstaller): InstallStep {
+        val id = nextId.getAndIncrement()
+        val step = MutableStateFlow(InstallStep.Installing)
+        activeSteps[id] = step
+        try {
+            installApk(id, file, mode)
+            return step.first { it.isCompleted() }
+        } finally {
+            activeSteps.remove(id)
+            if (!step.value.isCompleted()) Installer.cancelInstallQueue(context, id)
+        }
+    }
+    // KMK <--
 
     companion object {
         const val APK_MIME = "application/vnd.android.package-archive"

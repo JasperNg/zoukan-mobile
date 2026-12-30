@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.anime.di
 import android.app.Application
 import app.cash.sqldelight.db.SqlDriver
 import eu.kanade.domain.anime.track.AnimeTrackSync
+import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.anime.data.cache.AnimeBackgroundCache
 import eu.kanade.tachiyomi.anime.data.cache.AnimeCoverCache
 import eu.kanade.tachiyomi.anime.data.download.AnimeDownloadCache
@@ -28,6 +29,7 @@ import eu.kanade.tachiyomi.anime.preferences.AnimeSourcePreferences
 import eu.kanade.tachiyomi.anime.preferences.AnimeUpdatesPreferences
 import eu.kanade.tachiyomi.anime.source.AndroidAnimeSourceManager
 import eu.kanade.tachiyomi.anime.source.AnimeSourceManager
+import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.ui.player.AnimePlayerDownloads
 import eu.kanade.tachiyomi.ui.player.PlayerDownloadBridge
 import eu.kanade.tachiyomi.ui.player.PlayerTrackBridge
@@ -88,7 +90,18 @@ class AnimeAppModule(val app: Application) : InjektModule {
         }
 
         addSingletonFactory { AnimeExtensionLoader(app, get(), get()) }
-        addSingletonFactory { AnimeExtensionInstaller(app, get(), get(), get()) }
+        // KMK -->
+        addSingletonFactory {
+            AnimeExtensionInstaller(
+                app,
+                get(),
+                get(),
+                get(),
+                installerMode = { get<BasePreferences>().extensionInstaller.get() },
+                installSystem = { apk, mode -> get<ExtensionManager>().installDownloadedApk(apk, mode) },
+            )
+        }
+        // KMK <--
         addSingletonFactory { AnimeExtensionInstallNotifier(app, get()) }
         addSingletonFactory {
             AnimeExtensionManager(

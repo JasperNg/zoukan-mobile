@@ -41,6 +41,9 @@ class BackupRestorer(
     private val context: Context,
     private val notifier: BackupNotifier,
     private val isSync: Boolean,
+    // KMK -->
+    private val afterRestore: suspend (RestoreScope) -> String? = { null },
+    // KMK <--
 ) {
     private val preferenceRestorer by lazy { PreferenceRestorer(context, onlyMissing = !isSync) }
 
@@ -69,6 +72,9 @@ class BackupRestorer(
             withContext(Dispatchers.IO) { mergeBackup(uri, options, scope) }
         }
 
+        // KMK -->
+        val extensionSummary = if (!isSync && options.installMissingExtensions) afterRestore(scope) else null
+        // KMK <--
         val time = System.currentTimeMillis() - startTime
 
         val logFile = writeErrorLog()
@@ -79,6 +85,9 @@ class BackupRestorer(
             logFile.parent,
             logFile.name,
             isSync,
+            // KMK -->
+            extensionSummary,
+            // KMK <--
         )
     }
 

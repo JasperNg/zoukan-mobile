@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.drawable.Drawable
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.extension.interactor.TrustExtension
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.R
@@ -47,6 +48,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.io.File
 import java.util.Locale
 
 /**
@@ -76,6 +78,16 @@ class ExtensionManager(
      * The installer which installs, updates and uninstalls the extensions.
      */
     private val installer by lazy { ExtensionInstaller(context) }
+
+    // KMK -->
+    internal suspend fun installDownloadedApk(file: File, mode: BasePreferences.ExtensionInstaller) =
+        installer.installDownloadedApk(file, mode)
+
+    // The derived StateFlows start lazily, so a restore worker needs a synchronous snapshot.
+    internal fun currentAvailable() = availableExtensionMapFlow.value.filterNotBlacklisted().values.toList()
+    internal fun currentInstalled() = installedExtensionMapFlow.value.values.toList()
+    internal fun currentUntrusted() = untrustedExtensionMapFlow.value.values.toList()
+    // KMK <--
 
     private val iconMap = mutableMapOf<String, Drawable>()
 
