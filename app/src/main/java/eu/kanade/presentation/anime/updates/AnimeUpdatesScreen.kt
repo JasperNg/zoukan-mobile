@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -82,7 +84,14 @@ internal fun AnimeUpdatesScreen(
     val selection = remember { EpisodeSelection() }
     val targets = remember(state.days) {
         state.days.values.flatten().flatMap { group ->
-            group.episodes.map { EpisodeTarget(it.episodeId, it.bookmark, it.sourceId == LocalAnimeSource.ID) }
+            group.episodes.map {
+                EpisodeTarget(
+                    id = it.episodeId,
+                    bookmarked = it.bookmark,
+                    local = it.sourceId == LocalAnimeSource.ID,
+                    fillermarked = it.fillermark,
+                )
+            }
         }
     }
     BackHandler(selection.active, selection::clear)
@@ -248,13 +257,23 @@ private fun UpdateRow(
             AnimePlayButton("$tag.play", onPlay)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                update.chapterName,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (update.read) DISABLED_ALPHA else 1f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (update.fillermark) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Label,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
+                Text(
+                    update.chapterName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (update.read) DISABLED_ALPHA else 1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             update.scanlator?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
             PlaybackProgress(update.lastPageRead, update.totalPages, update.read)
         }

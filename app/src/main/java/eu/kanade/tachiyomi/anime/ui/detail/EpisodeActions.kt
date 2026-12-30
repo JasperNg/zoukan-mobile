@@ -18,7 +18,7 @@ import tachiyomi.anime.domain.episode.model.EpisodeUpdate
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-internal enum class EpisodeBatchAction { Seen, Unseen, Bookmark, Unbookmark, Download, Delete }
+internal enum class EpisodeBatchAction { Seen, Unseen, Bookmark, Unbookmark, Fillermark, Unfillermark, Download, Delete }
 
 /** Both the detail page and grouped updates act on the episode's owning source, including merged entries. */
 internal class EpisodeActions(
@@ -26,6 +26,7 @@ internal class EpisodeActions(
     private val getAnime: GetAnime = Injekt.get(),
     private val getEpisode: GetEpisode = Injekt.get(),
     private val seenStatus: SetAnimeSeenStatus = Injekt.get(),
+    private val updateEpisode: UpdateEpisode? = null,
 ) {
     private val changes = MutableStateFlow(0)
     private val seenLock = Mutex()
@@ -51,8 +52,13 @@ internal class EpisodeActions(
                 invalidate()
             }
             EpisodeBatchAction.Bookmark, EpisodeBatchAction.Unbookmark -> {
-                Injekt.get<UpdateEpisode>().awaitAll(
+                (updateEpisode ?: Injekt.get()).awaitAll(
                     ids.map { EpisodeUpdate(id = it, bookmark = action == EpisodeBatchAction.Bookmark) },
+                )
+            }
+            EpisodeBatchAction.Fillermark, EpisodeBatchAction.Unfillermark -> {
+                (updateEpisode ?: Injekt.get()).awaitAll(
+                    ids.map { EpisodeUpdate(id = it, fillermark = action == EpisodeBatchAction.Fillermark) },
                 )
             }
             EpisodeBatchAction.Download, EpisodeBatchAction.Delete -> {

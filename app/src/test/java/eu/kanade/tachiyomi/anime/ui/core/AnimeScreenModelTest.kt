@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test
 import tachiyomi.anime.domain.anime.interactor.GetAnime
 import tachiyomi.anime.domain.anime.model.Anime
 import tachiyomi.anime.domain.episode.interactor.GetEpisode
+import tachiyomi.anime.domain.episode.interactor.UpdateEpisode
 import tachiyomi.anime.domain.episode.model.Episode
 import tachiyomi.anime.domain.episode.model.EpisodeUpdate
 import tachiyomi.anime.domain.manga.interactor.SetCustomMangaInfo
@@ -205,9 +206,25 @@ class AnimeScreenModelTest {
         coEvery { get.await(2L) } returns second
         coEvery { get.await(3L) } returns null
         coEvery { status.await(true, first, second) } returns SetAnimeSeenStatus.Result.Success
-        val actions = EpisodeActions(downloads, mockk(), get, status)
+        val actions = EpisodeActions(downloads, mockk(), get, status, mockk())
         actions.applySelection(setOf(1L, 2L, 3L), EpisodeBatchAction.Seen) shouldBe true
         coVerify(exactly = 1) { status.await(true, first, second) }
+    }
+
+    @Test
+    fun `batch fillermark updates all selected episodes`() = runTest {
+        val downloads = mockk<AnimeDownloadManager>()
+        every { downloads.queueState } returns MutableStateFlow(emptyList())
+        val update = mockk<UpdateEpisode>(relaxUnitFun = true)
+        val actions = EpisodeActions(downloads, mockk(), mockk(), mockk(), update)
+        actions.applySelection(setOf(1L, 2L), EpisodeBatchAction.Fillermark) shouldBe true
+        actions.applySelection(setOf(1L, 2L), EpisodeBatchAction.Unfillermark) shouldBe true
+        coVerify(exactly = 1) {
+            update.awaitAll(listOf(EpisodeUpdate(id = 1L, fillermark = true), EpisodeUpdate(id = 2L, fillermark = true)))
+        }
+        coVerify(exactly = 1) {
+            update.awaitAll(listOf(EpisodeUpdate(id = 1L, fillermark = false), EpisodeUpdate(id = 2L, fillermark = false)))
+        }
     }
 
     @Test
@@ -221,7 +238,7 @@ class AnimeScreenModelTest {
         coEvery { get.await(4L) } returns episode
         coEvery { titles.await(42L) } returns anime
         coEvery { downloads.enqueue(anime, listOf(episode)) } returns true
-        val actions = EpisodeActions(downloads, titles, get, mockk())
+        val actions = EpisodeActions(downloads, titles, get, mockk(), mockk())
         actions.download(4, ChapterDownloadAction.START) shouldBe true
         coVerify(exactly = 1) { downloads.enqueue(anime, listOf(episode)) }
     }
@@ -233,7 +250,7 @@ class AnimeScreenModelTest {
         every { downloads.queueState } returns MutableStateFlow(listOf(failed))
         every { downloads.getQueuedDownloadOrNull(4L) } returns failed
         every { downloads.startDownloadNow(4L) } returns mockk()
-        val actions = EpisodeActions(downloads, mockk(), mockk(), mockk())
+        val actions = EpisodeActions(downloads, mockk(), mockk(), mockk(), mockk())
         actions.download(4, ChapterDownloadAction.START) shouldBe true
         verify(exactly = 1) { downloads.startDownloadNow(4L) }
         coVerify(exactly = 0) { downloads.enqueue(any(), any()) }

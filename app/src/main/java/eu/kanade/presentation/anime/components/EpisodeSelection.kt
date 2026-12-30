@@ -1,6 +1,8 @@
 package eu.kanade.presentation.anime.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -19,7 +21,12 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
 
-internal data class EpisodeTarget(val id: Long, val bookmarked: Boolean, val local: Boolean)
+internal data class EpisodeTarget(
+    val id: Long,
+    val bookmarked: Boolean,
+    val local: Boolean,
+    val fillermarked: Boolean = false,
+)
 
 internal class EpisodeSelection {
     var ids by mutableStateOf(emptySet<Long>())
@@ -60,6 +67,7 @@ internal fun EpisodeSelectionBar(
     val targets = items.filter { it.id in selection.ids }.distinctBy { it.id }
     val remote = targets.filterNot { it.local }.map { it.id }.toSet()
     val addBookmark = targets.any { !it.bookmarked }
+    val addFillermark = targets.any { !it.fillermarked }
     val pending = remote - downloaded - queued
     val removable = remote.intersect(downloaded)
     var confirm by remember { mutableStateOf(false) }
@@ -73,6 +81,11 @@ internal fun EpisodeSelectionBar(
             stringResource(if (addBookmark) AYMR.strings.action_bookmark_episode else AYMR.strings.action_remove_bookmark_episode),
             "anime.episodes.selection.bookmark",
         ) { apply(if (addBookmark) EpisodeBatchAction.Bookmark else EpisodeBatchAction.Unbookmark) }
+        AnimeAction(
+            if (addFillermark) Icons.AutoMirrored.Outlined.Label else Icons.AutoMirrored.Filled.Label,
+            stringResource(if (addFillermark) AYMR.strings.action_fillermark_episode else AYMR.strings.action_remove_fillermark_episode),
+            "anime.episodes.selection.filler",
+        ) { apply(if (addFillermark) EpisodeBatchAction.Fillermark else EpisodeBatchAction.Unfillermark) }
         AnimeAction(Icons.Outlined.Visibility, stringResource(AYMR.strings.action_mark_as_seen), "anime.episodes.selection.seen") {
             apply(EpisodeBatchAction.Seen)
         }

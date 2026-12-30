@@ -108,7 +108,12 @@ internal fun AnimeDetailContent(
     val selection = remember { EpisodeSelection() }
     val targets = remember(details?.episodes) {
         details?.episodes.orEmpty().map {
-            EpisodeTarget(it.id, it.bookmark, details?.data?.owner(it)?.source == LocalAnimeSource.ID)
+            EpisodeTarget(
+                id = it.id,
+                bookmarked = it.bookmark,
+                local = details?.data?.owner(it)?.source == LocalAnimeSource.ID,
+                fillermarked = it.fillermark,
+            )
         }
     }
     BackHandler(selection.active, selection::clear)
