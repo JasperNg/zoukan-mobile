@@ -40,6 +40,9 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -79,6 +82,9 @@ import uy.kohesive.injekt.api.get
 import kotlin.math.ceil
 import kotlin.math.floor
 
+internal fun shouldAvoidPlayerCutout(orientation: Int, fullscreen: Boolean, inPip: Boolean): Boolean =
+    !inPip && (!fullscreen || orientation == Configuration.ORIENTATION_PORTRAIT)
+
 class PlayerActivity : BaseActivity() {
     // The view owns the native handle. Its flows must never survive into a recreated Activity.
     private val playbackStore = ViewModelStore()
@@ -91,7 +97,8 @@ class PlayerActivity : BaseActivity() {
     private val windowInsetsController by lazy { WindowCompat.getInsetsController(window, window.decorView) }
     private var audio: PlayerAudio? = null
     private var fileJob: Job? = null
-    private var pipRect: Rect? = null
+    private var videoBounds: Rect? = null
+    private var avoidDisplayCutout by mutableStateOf(false)
     private var pipReceiver: BroadcastReceiver? = null
     private var resumed = false
     private var closing = false
@@ -181,10 +188,20 @@ class PlayerActivity : BaseActivity() {
             PlayerHost(
                 player = player,
                 viewModel = viewModel,
-                onBoundsChanged = { pipRect = it },
+                avoidDisplayCutout = avoidDisplayCutout,
+                onBoundsChanged = ::onVideoBoundsChanged,
                 onBackPress = ::backPressed,
             )
         }
+    }
+
+    private fun onVideoBoundsChanged(bounds: Rect) {
+        if (bounds.isEmpty || bounds == videoBounds || isInPictureInPictureMode || !active) return
+        videoBounds = bounds
+        if (playerPreferences.aspectState().get() == VideoAspect.Stretch) {
+            changeVideoAspect(VideoAspect.Stretch)
+        }
+        updatePip()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -271,14 +288,19 @@ class PlayerActivity : BaseActivity() {
         super.onStart()
         windowInsetsController.hide(WindowInsetsCompat.Type.systemBars())
         windowInsetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode = if (playerPreferences.playerFullscreen().get()) {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                } else {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
-                }
-            }
+        updatePlayerCutout(resources.configuration, isInPictureInPictureMode)
+    }
+
+    private fun updatePlayerCutout(config: Configuration, inPip: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        avoidDisplayCutout = shouldAvoidPlayerCutout(config.orientation, playerPreferences.playerFullscreen().get(), inPip)
+        val mode = if (avoidDisplayCutout) {
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+        } else {
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        if (window.attributes.layoutInDisplayCutoutMode != mode) {
+            window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = mode }
         }
     }
 
@@ -415,7 +437,7 @@ class PlayerActivity : BaseActivity() {
                 playlistPosition = viewModel.currentEpisodeIndex.value,
             ),
         )
-        pipRect?.takeUnless { it.isEmpty }?.let { builder.setSourceRectHint(it) }
+        videoBounds?.let { builder.setSourceRectHint(it) }
         player.getVideoOutAspect()?.takeIf { it in 0.42..2.38 }?.let {
             builder.setAspectRatio(Rational((it * 1000).toInt(), 1000))
         }
@@ -424,6 +446,7 @@ class PlayerActivity : BaseActivity() {
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        updatePlayerCutout(newConfig, isInPictureInPictureMode)
         if (!isInPictureInPictureMode) {
             pipReceiver?.let(::unregisterReceiver)
             pipReceiver = null
@@ -465,7 +488,7 @@ class PlayerActivity : BaseActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (active && !isInPictureInPictureMode) changeVideoAspect(playerPreferences.aspectState().get())
+        updatePlayerCutout(newConfig, isInPictureInPictureMode)
     }
 
     private fun setupPlayerOrientation() {
@@ -680,8 +703,7 @@ class PlayerActivity : BaseActivity() {
             }
 
             VideoAspect.Stretch -> {
-                val dm = resources.displayMetrics
-                ratio = dm.widthPixels / dm.heightPixels.coerceAtLeast(1).toDouble()
+                videoBounds?.let { ratio = it.width() / it.height().toDouble() }
                 pan = 0.0
             }
         }

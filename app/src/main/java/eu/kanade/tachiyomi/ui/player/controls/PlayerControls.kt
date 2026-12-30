@@ -34,6 +34,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeContentPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.LocalContentColor
@@ -50,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -201,11 +203,14 @@ fun PlayerControls(
         animationSpec = playerControlsExitAnimationSpec(),
         label = "controls_transparent_overlay",
     )
+    // Keep gesture coordinates, seek feedback and animated controls inside the same safe area.
+    val safeArea = Modifier.safeContentPadding().clipToBounds()
     GestureHandler(
         viewModel = viewModel,
         interactionSource = interactionSource,
+        modifier = safeArea,
     )
-    DoubleTapToSeekOvals(doubleTapSeekAmount, seekText, interactionSource)
+    DoubleTapToSeekOvals(doubleTapSeekAmount, seekText, interactionSource, modifier = safeArea)
     CompositionLocalProvider(
         LocalRippleConfiguration provides androidx.compose.material3.RippleConfiguration(color = Color.White),
         LocalPlayerButtonsClickEvent provides { resetControls = !resetControls },
@@ -226,6 +231,7 @@ fun PlayerControls(
                         ),
                         alpha = transparentOverlay,
                     )
+                    .then(safeArea)
                     .padding(horizontal = MaterialTheme.padding.medium),
             ) {
                 val (
