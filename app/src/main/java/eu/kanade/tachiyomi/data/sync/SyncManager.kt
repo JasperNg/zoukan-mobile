@@ -6,6 +6,7 @@ import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.domain.sync.models.SyncSettings
 import eu.kanade.tachiyomi.data.backup.create.BackupCreator
 import eu.kanade.tachiyomi.data.backup.create.BackupOptions
+import eu.kanade.tachiyomi.data.backup.isPrivateSetting
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
@@ -21,7 +22,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
 import logcat.logcat
-import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.Chapters
 import tachiyomi.data.DatabaseHandler
@@ -249,7 +249,7 @@ class SyncManager(
 
     // KMK -->
     private fun List<BackupPreference>.withoutPrivate(syncOptions: SyncSettings): List<BackupPreference> {
-        return if (syncOptions.privateSettings) this else filterNot { Preference.isPrivate(it.key) }
+        return if (syncOptions.privateSettings) this else filterNot { isPrivateSetting(it.key) }
     }
 
     /**

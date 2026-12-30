@@ -107,6 +107,13 @@ class RestoreBackupScreen(
                                 modifier = Modifier.padding(MaterialTheme.padding.medium),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
+                            if (state.available.appSettings || state.available.sourceSettings) {
+                                Text(
+                                    text = stringResource(KMR.strings.backup_restore_settings_info),
+                                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
                             // KMK -->
                             LabeledCheckbox(
                                 label = stringResource(KMR.strings.restore_install_missing_extensions),

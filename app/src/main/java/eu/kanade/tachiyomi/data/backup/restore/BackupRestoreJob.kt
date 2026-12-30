@@ -114,7 +114,7 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
         internal fun restoreInput(uri: String, options: RestoreOptions, sync: Boolean, scope: RestoreScope) = workDataOf(
             LOCATION_URI_KEY to uri,
             SYNC_KEY to sync,
-            OPTIONS_KEY to options.asBooleanArray(),
+            OPTIONS_KEY to options.forScope(scope).asBooleanArray(),
             SCOPE_KEY to scope.name,
         )
 

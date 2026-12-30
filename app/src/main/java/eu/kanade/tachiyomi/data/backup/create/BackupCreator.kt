@@ -93,7 +93,7 @@ class BackupCreator(
             }
 
             val byteArray = withContext(Dispatchers.IO) {
-                BackupCodec(parser).encode(collectBackup(scope, options), scope)
+                BackupCodec(parser).encode(collectBackup(scope, options.forScope(scope)), scope)
             }
             if (byteArray.isEmpty()) {
                 throw IllegalStateException(context.stringResource(MR.strings.empty_backup_error))
@@ -152,18 +152,11 @@ class BackupCreator(
                 backup = backup.copy(backupExtensions = context.animeExtensionPackages())
             }
         }
-        if (scope == BackupScope.UNIFIED) {
-            val sourcePreferences = if (options.sourceSettings) {
-                backupSourcePreferences(options) + preferenceBackupCreator.createAnimeSource(options.privateSettings)
-            } else {
-                emptyList()
-            }
-            backup = backup.copy(
-                backupPreferences = backupAppPreferences(options),
-                backupSourcePreferences = sourcePreferences.distinctBy { it.sourceKey },
-            )
+        return if (scope == BackupScope.UNIFIED && (options.appSettings || options.sourceSettings)) {
+            preferenceBackupCreator.appendTo(backup, options)
+        } else {
+            backup
         }
-        return backup
     }
 
     suspend fun backupCategories(options: BackupOptions): List<BackupCategory> {
@@ -185,7 +178,7 @@ class BackupCreator(
     internal fun backupAppPreferences(options: BackupOptions): List<BackupPreference> {
         if (!options.appSettings) return emptyList()
 
-        return preferenceBackupCreator.createApp(includePrivatePreferences = options.privateSettings)
+        return preferenceBackupCreator.createApp(options.privateSettings, includeStateSettings = false)
     }
 
     internal suspend fun backupExtensionStores(options: BackupOptions): List<BackupExtensionStore> {

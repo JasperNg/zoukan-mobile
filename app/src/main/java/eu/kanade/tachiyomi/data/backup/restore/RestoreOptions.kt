@@ -35,6 +35,11 @@ data class RestoreOptions(
         // KMK <--
     )
 
+    fun forScope(scope: RestoreScope) = when (scope) {
+        RestoreScope.UNIFIED -> this
+        RestoreScope.MANGA_ONLY, RestoreScope.ANIME_ONLY -> copy(appSettings = false, sourceSettings = false)
+    }
+
     fun canRestore() =
         libraryEntries ||
             categories ||

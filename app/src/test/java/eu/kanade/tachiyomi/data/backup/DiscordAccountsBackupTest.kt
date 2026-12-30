@@ -4,23 +4,17 @@ package eu.kanade.tachiyomi.data.backup
 import android.content.Context
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.domain.sync.models.SyncSettings
-import eu.kanade.tachiyomi.data.backup.create.BackupCreateJob
 import eu.kanade.tachiyomi.data.backup.create.creators.PreferenceBackupCreator
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceRestorer
-import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.sync.service.SyncData
 import eu.kanade.tachiyomi.data.sync.service.SyncService
-import eu.kanade.tachiyomi.data.updater.AppUpdateJob
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.mockk.every
-import io.mockk.just
 import io.mockk.mockk
-import io.mockk.mockkObject
-import io.mockk.runs
 import io.mockk.unmockkAll
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -87,11 +81,6 @@ class DiscordAccountsBackupTest {
     }
 
     private suspend fun restoreBackup(preferences: List<BackupPreference>): Map<String, String> {
-        mockkObject(LibraryUpdateJob.Companion, BackupCreateJob.Companion, AppUpdateJob.Companion)
-        every { LibraryUpdateJob.setupTask(any(), any()) } just runs
-        every { BackupCreateJob.setupTask(any(), any()) } just runs
-        every { AppUpdateJob.setupTask(any()) } just runs
-
         val strings = mutableMapOf<String, InMemoryPreference<String>>()
         val preferenceStore = mockk<PreferenceStore> {
             every { getAll() } returns emptyMap<String, Any>()

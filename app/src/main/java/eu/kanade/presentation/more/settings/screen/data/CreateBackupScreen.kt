@@ -117,7 +117,7 @@ class CreateBackupScreen(private val scope: BackupScope = BackupScope.UNIFIED) :
                 }
 
                 item {
-                    SectionCard(MR.strings.label_settings) {
+                    SectionCard(if (scope == BackupScope.UNIFIED) MR.strings.label_settings else null) {
                         Options(BackupOptions.settingsOptions(scope), state, model)
                     }
                 }
