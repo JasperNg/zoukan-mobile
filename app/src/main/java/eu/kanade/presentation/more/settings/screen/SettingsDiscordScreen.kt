@@ -36,6 +36,7 @@ import eu.kanade.tachiyomi.data.connections.ConnectionsManager
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
+import tachiyomi.core.common.Constants
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -56,10 +57,10 @@ object SettingsDiscordScreen : SearchableSettings {
     @Composable
     override fun RowScope.AppBarAction() {
         val uriHandler = LocalUriHandler.current
-        IconButton(onClick = { uriHandler.openUri("https://tachiyomi.org/help/guides/tracking/") }) {
+        IconButton(onClick = { uriHandler.openUri(Constants.URL_HELP) }) {
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
-                contentDescription = stringResource(MR.strings.tracking_guide),
+                contentDescription = stringResource(KMR.strings.project_help),
             )
         }
     }
@@ -77,7 +78,6 @@ object SettingsDiscordScreen : SearchableSettings {
         val showTimestampPref = connectionsPreferences.discordShowTimestamp
         val showButtonsPref = connectionsPreferences.discordShowButtons
         val showDownloadButtonPref = connectionsPreferences.discordShowDownloadButton
-        val showDiscordButtonPref = connectionsPreferences.discordShowDiscordButton
         val showProgressEnabled by showProgressPref.collectAsState()
 
         val enableDRPC by enableDRPCPref.collectAsState()
@@ -213,18 +213,12 @@ object SettingsDiscordScreen : SearchableSettings {
                     Preference.PreferenceItem.SwitchPreference(
                         preference = showButtonsPref,
                         title = stringResource(KMR.strings.pref_discord_show_buttons),
-                        subtitle = stringResource(KMR.strings.pref_discord_show_buttons_summary),
+                        subtitle = stringResource(KMR.strings.discord_buttons_summary),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = showDownloadButtonPref,
                         title = stringResource(KMR.strings.pref_discord_show_download_button),
                         subtitle = stringResource(KMR.strings.pref_discord_show_download_button_summary),
-                        enabled = showButtons,
-                    ),
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = showDiscordButtonPref,
-                        title = stringResource(KMR.strings.pref_discord_show_discord_button),
-                        subtitle = stringResource(KMR.strings.pref_discord_show_discord_button_summary),
                         enabled = showButtons,
                     ),
                 ),

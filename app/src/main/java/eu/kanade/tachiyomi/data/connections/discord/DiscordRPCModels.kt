@@ -7,10 +7,10 @@
 package eu.kanade.tachiyomi.data.connections.discord
 
 import dev.icerock.moko.resources.StringResource
-import eu.kanade.tachiyomi.util.system.isPreviewBuildType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import tachiyomi.core.common.Constants
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 
@@ -20,12 +20,7 @@ const val RICH_PRESENCE_TAG = "discord_rpc"
 // Constant for application id
 internal const val RICH_PRESENCE_APPLICATION_ID = "1424627741256585271"
 
-// KMK -->
-val DOWNLOAD_BUTTON_LABEL_RES = KMR.strings.discord_download_button
-// KMK <--
-const val DOWNLOAD_BUTTON_URL = "https://komikku-app.github.io/download/"
-const val DISCORD_BUTTON_LABEL = "Discord"
-const val DISCORD_BUTTON_URL = "https://discord.gg/85jB7V5AJR"
+const val DOWNLOAD_BUTTON_URL = "${Constants.URL_HELP}/releases"
 
 @Serializable
 data class Activity(
@@ -189,10 +184,10 @@ enum class DiscordScreen(
     val text: StringResource,
     val details: StringResource,
     // KMK <--
-    val imageUrl: String,
+    val imageUrl: String?,
 ) {
     // KMK -->
-    APP(MR.strings.app_name, KMR.strings.discord_status_using, KOMIKKU_IMAGE),
+    APP(MR.strings.app_name, KMR.strings.discord_status_using, null),
     LIBRARY(MR.strings.label_library, KMR.strings.discord_status_browsing, LIBRARY_IMAGE_URL),
     UPDATES(MR.strings.label_recent_updates, KMR.strings.discord_status_scrolling, UPDATES_IMAGE_URL),
     HISTORY(MR.strings.label_recent_manga, KMR.strings.discord_status_scrolling, HISTORY_IMAGE_URL),
@@ -204,10 +199,6 @@ enum class DiscordScreen(
 }
 
 // Constants for standard Rich Presence image urls
-private const val KOMIKKU_IMAGE_URL = "emojis/1365538288894738532.webp?quality=lossless"
-private const val KOMIKKU_PREVIEW_IMAGE_URL = "emojis/1365538288894738532.webp?quality=lossless"
-
-private val KOMIKKU_IMAGE = if (isPreviewBuildType) KOMIKKU_PREVIEW_IMAGE_URL else KOMIKKU_IMAGE_URL
 private const val LIBRARY_IMAGE_URL = "emojis/1365262809050644591.webp?quality=lossless"
 private const val UPDATES_IMAGE_URL = "emojis/1365261957883625492.webp?quality=lossless"
 private const val HISTORY_IMAGE_URL = "emojis/1365262076787949598.webp?quality=lossless"

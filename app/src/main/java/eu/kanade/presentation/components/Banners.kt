@@ -23,6 +23,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
@@ -32,6 +34,7 @@ import androidx.compose.ui.util.fastMap
 import androidx.compose.ui.util.fastMaxBy
 import dev.icerock.moko.resources.StringResource
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.math.RoundingMode
 import java.text.NumberFormat
@@ -40,25 +43,46 @@ val DownloadedOnlyBannerBackgroundColor
     @Composable get() = MaterialTheme.colorScheme.tertiary
 val IncognitoModeBannerBackgroundColor
     @Composable get() = MaterialTheme.colorScheme.primary
-val IndexingBannerBackgroundColor
-    @Composable get() = MaterialTheme.colorScheme.secondary
 
-// KMK -->
-val RestoringBannerBackgroundColor
-    @Composable get() = MaterialTheme.colorScheme.error
-val SyncingBannerBackgroundColor
-    @Composable get() = MaterialTheme.colorScheme.secondary
-val UpdatingBannerBackgroundColor
-    @Composable get() = MaterialTheme.colorScheme.tertiary
-// KMK <--
+internal enum class ProgressBanner {
+    MangaUpdate,
+    AnimeUpdate,
+    Sync,
+    Restore,
+    Indexing,
+}
+
+internal fun progressBanner(
+    mangaUpdating: Boolean,
+    animeProgress: Float?,
+    showAnimeUpdates: Boolean,
+    syncing: Boolean,
+    restoring: Boolean,
+    indexing: Boolean,
+): ProgressBanner? = when {
+    mangaUpdating -> ProgressBanner.MangaUpdate
+    showAnimeUpdates && animeProgress != null -> ProgressBanner.AnimeUpdate
+    syncing -> ProgressBanner.Sync
+    restoring -> ProgressBanner.Restore
+    indexing -> ProgressBanner.Indexing
+    else -> null
+}
+
+// Black and white have equal contrast at a relative luminance of about 0.179.
+internal fun Color.useDarkStatusIcons(): Boolean = luminance() > 0.179f
 
 @Composable
 fun WarningBanner(
     textRes: StringResource,
     modifier: Modifier = Modifier,
 ) {
+    WarningBanner(text = stringResource(textRes), modifier = modifier)
+}
+
+@Composable
+fun WarningBanner(text: String, modifier: Modifier = Modifier) {
     Text(
-        text = stringResource(textRes),
+        text = text,
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.error)
@@ -77,15 +101,11 @@ private val percentFormatter = NumberFormat.getPercentInstance().apply {
 // KMK <--
 
 @Composable
-fun AppStateBanners(
+internal fun AppStateBanners(
     downloadedOnlyMode: Boolean,
     incognitoMode: Boolean,
-    indexing: Boolean,
-    // KMK -->
-    restoring: Boolean,
-    syncing: Boolean,
-    updating: Boolean,
-    // KMK <--
+    banner: ProgressBanner?,
+    bannerBackground: Color,
     modifier: Modifier = Modifier,
     // KMK -->
     progress: Float? = null,
@@ -98,7 +118,7 @@ fun AppStateBanners(
         val indexingPlaceable = subcompose(0) {
             AnimatedVisibility(
                 // KMK -->
-                visible = indexing || restoring || syncing || updating,
+                visible = banner != null,
                 // KMK <--
                 enter = expandVertically(),
                 exit = shrinkVertically(),
@@ -106,17 +126,20 @@ fun AppStateBanners(
                 IndexingDownloadBanner(
                     modifier = Modifier.windowInsetsPadding(mainInsets),
                     // KMK -->
-                    text = when {
-                        updating -> progress?.let {
+                    background = bannerBackground,
+                    text = when (banner) {
+                        ProgressBanner.MangaUpdate -> progress?.let {
                             stringResource(
                                 MR.strings.notification_updating_progress,
                                 percentFormatter.format(it),
                             )
                         } ?: stringResource(MR.strings.updating_library)
-                        syncing -> progress?.let {
+                        ProgressBanner.AnimeUpdate -> stringResource(KMR.strings.updating_anime_library) +
+                            (progress?.let { " (${percentFormatter.format(it)})" } ?: "")
+                        ProgressBanner.Sync -> progress?.let {
                             stringResource(MR.strings.syncing_library) + " (${percentFormatter.format(it)})"
                         } ?: stringResource(MR.strings.syncing_library)
-                        restoring -> progress?.let {
+                        ProgressBanner.Restore -> progress?.let {
                             stringResource(MR.strings.restoring_backup) + " (${percentFormatter.format(it)})"
                         } ?: stringResource(MR.strings.restoring_backup)
                         else -> stringResource(MR.strings.download_notifier_cache_renewal)
@@ -201,6 +224,7 @@ private fun IncognitoModeBanner(modifier: Modifier = Modifier) {
 
 @Composable
 private fun IndexingDownloadBanner(
+    background: Color,
     modifier: Modifier = Modifier,
     // KMK -->
     text: String = stringResource(MR.strings.download_notifier_cache_renewal),
@@ -209,7 +233,7 @@ private fun IndexingDownloadBanner(
     val density = LocalDensity.current
     Row(
         modifier = Modifier
-            .background(color = IndexingBannerBackgroundColor)
+            .background(color = background)
             .fillMaxWidth()
             .padding(8.dp)
             .then(modifier),

@@ -22,7 +22,7 @@ import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.setComposeContent
 import logcat.LogPriority
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
@@ -159,7 +159,8 @@ class WebViewActivity : BaseActivity() {
     }
 
     private fun clearCookies(url: String) {
-        val cleared = network.cookieJar.remove(url.toHttpUrl())
+        val httpUrl = url.toHttpUrlOrNull() ?: return
+        val cleared = network.cookieJar.remove(httpUrl)
         logcat { "Cleared $cleared cookies for: $url" }
     }
 

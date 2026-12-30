@@ -29,8 +29,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +48,12 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.UpIcon
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.anime.ui.setting.PlayerSettingsAdvancedScreen
+import eu.kanade.tachiyomi.anime.ui.setting.PlayerSettingsAudioScreen
+import eu.kanade.tachiyomi.anime.ui.setting.PlayerSettingsDecoderScreen
+import eu.kanade.tachiyomi.anime.ui.setting.PlayerSettingsGesturesScreen
+import eu.kanade.tachiyomi.anime.ui.setting.PlayerSettingsPlayerScreen
+import eu.kanade.tachiyomi.anime.ui.setting.PlayerSettingsSubtitleScreen
 import eu.kanade.tachiyomi.anime.ui.setting.SettingsAnimeBrowseScreen
 import eu.kanade.tachiyomi.anime.ui.setting.SettingsAnimeLibraryScreen
 import eu.kanade.tachiyomi.anime.ui.setting.SettingsPlayerScreen
@@ -132,7 +136,7 @@ class SettingsSearchScreen : Screen() {
                                 IconButton(onClick = { textFieldState.clearText() }) {
                                     Icon(
                                         imageVector = Icons.Outlined.Close,
-                                        contentDescription = null,
+                                        contentDescription = stringResource(MR.strings.action_reset),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
@@ -163,64 +167,19 @@ private fun SearchResult(
     contentPadding: PaddingValues = PaddingValues(),
     onItemClick: (SearchResultItem) -> Unit,
 ) {
-    if (searchKey.isEmpty()) return
+    if (searchKey.isBlank()) return
 
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
 
     val index = getIndex()
-    val result by produceState<List<SearchResultItem>?>(initialValue = null, searchKey) {
-        value = index.asSequence()
-            .flatMap { settingsData ->
-                settingsData.contents.asSequence()
-                    // Only search from enabled prefs and one with valid title
-                    .filter { it.enabled && it.title.isNotBlank() }
-                    // Flatten items contained inside *enabled* PreferenceGroup
-                    .flatMap { p ->
-                        when (p) {
-                            is Preference.PreferenceGroup -> {
-                                if (p.enabled) {
-                                    p.preferenceItems.asSequence()
-                                        .filter { it.enabled && it.title.isNotBlank() }
-                                        .map { p.title to it }
-                                } else {
-                                    emptySequence()
-                                }
-                            }
-                            is Preference.PreferenceItem<*, *> -> sequenceOf(null to p)
-                        }
-                    }
-                    // Don't show info preference
-                    .filterNot { it.second is Preference.PreferenceItem.InfoPreference }
-                    // Filter by search query
-                    .filter { (_, p) ->
-                        val inTitle = p.title.contains(searchKey, true)
-                        val inSummary = p.subtitle?.contains(searchKey, true) ?: false
-                        inTitle || inSummary
-                    }
-                    // Map result data
-                    .map { (categoryTitle, p) ->
-                        SearchResultItem(
-                            route = settingsData.route,
-                            title = p.title,
-                            breadcrumbs = getLocalizedBreadcrumb(
-                                path = settingsData.title,
-                                node = categoryTitle,
-                                isLtr = isLtr,
-                            ),
-                            highlightKey = p.title,
-                        )
-                    }
-            }
-            .take(10) // Just take top 10 result for quicker result
-            .toList()
-    }
+    val result = searchSettings(index, searchKey.trim(), isLtr)
+    LaunchedEffect(searchKey) { listState.scrollToItem(0) }
 
     Crossfade(
         targetState = result,
         label = "results",
     ) {
         when {
-            it == null -> {}
             it.isEmpty() -> {
                 EmptyScreen(stringResource(MR.strings.no_results_found))
             }
@@ -231,10 +190,7 @@ private fun SearchResult(
                     contentPadding = contentPadding,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    items(
-                        items = it,
-                        key = { i -> "settings-search-${i.hashCode()}" },
-                    ) { item ->
+                    items(it) { item ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -271,7 +227,15 @@ private fun getIndex() = settingScreens
     // SY <--
     .map { screen ->
         SettingsData(
-            title = stringResource(screen.getTitleRes()),
+            title = if (screen in playerSubpages) {
+                getLocalizedBreadcrumb(
+                    path = stringResource(SettingsPlayerScreen.getTitleRes()),
+                    node = stringResource(screen.getTitleRes()),
+                    isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr,
+                )
+            } else {
+                stringResource(screen.getTitleRes())
+            },
             route = screen,
             contents = screen.getPreferences(),
         )
@@ -291,12 +255,22 @@ private fun getLocalizedBreadcrumb(path: String, node: String?, isLtr: Boolean):
     }
 }
 
-private val settingScreens = listOf(
+private val playerSubpages = listOf(
+    PlayerSettingsPlayerScreen,
+    PlayerSettingsGesturesScreen,
+    PlayerSettingsDecoderScreen,
+    PlayerSettingsSubtitleScreen,
+    PlayerSettingsAudioScreen,
+    PlayerSettingsAdvancedScreen,
+)
+
+internal val settingScreens = listOf(
     SettingsAppearanceScreen,
     SettingsLibraryScreen,
     SettingsAnimeLibraryScreen,
     SettingsReaderScreen,
     SettingsPlayerScreen,
+    *playerSubpages.toTypedArray(),
     SettingsDownloadScreen,
     SettingsTrackingScreen,
     // AM (CONNECTIONS) -->
@@ -313,15 +287,42 @@ private val settingScreens = listOf(
     SettingsAdvancedScreen,
 )
 
-private data class SettingsData(
+internal data class SettingsData(
     val title: String,
     val route: VoyagerScreen,
     val contents: List<Preference>,
 )
 
-private data class SearchResultItem(
+internal data class SearchResultItem(
     val route: VoyagerScreen,
     val title: String,
     val breadcrumbs: String,
     val highlightKey: String,
 )
+
+internal fun searchSettings(index: List<SettingsData>, query: String, isLtr: Boolean): List<SearchResultItem> {
+    val matches = mutableListOf<Pair<Int, SearchResultItem>>()
+    for ((path, route, contents) in index) {
+        fun match(item: Preference.PreferenceItem<*, *>, group: String? = null) {
+            if (!item.enabled || item.title.isBlank() || item is Preference.PreferenceItem.InfoPreference) return
+            val breadcrumbs = getLocalizedBreadcrumb(path, group, isLtr)
+            val rank = when {
+                item.title.equals(query, ignoreCase = true) -> 0
+                item.title.contains(query, ignoreCase = true) -> 1
+                item.subtitle?.contains(query, ignoreCase = true) == true -> 2
+                breadcrumbs.contains(query, ignoreCase = true) -> 3
+                else -> return
+            }
+            matches += rank to SearchResultItem(route, item.title, breadcrumbs, item.title)
+        }
+        for (pref in contents) {
+            when (pref) {
+                is Preference.PreferenceGroup -> if (pref.enabled) {
+                    pref.preferenceItems.forEach { match(it, pref.title.takeIf(String::isNotBlank)) }
+                }
+                is Preference.PreferenceItem<*, *> -> match(pref)
+            }
+        }
+    }
+    return matches.sortedBy { it.first }.map { it.second }
+}

@@ -23,6 +23,7 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.more.MoreScreen
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.anime.data.download.AnimeDownloadManager
 import eu.kanade.tachiyomi.anime.ui.category.AnimeCategoryScreen
 import eu.kanade.tachiyomi.anime.ui.download.AnimeDownloadQueueScreen
 import eu.kanade.tachiyomi.anime.ui.stats.AnimeStatsScreen
@@ -37,12 +38,9 @@ import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import eu.kanade.tachiyomi.ui.stats.StatsScreen
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
 import exh.ui.batchadd.BatchAddScreen
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
-import tachiyomi.core.common.util.lang.launchIO
+import kotlinx.coroutines.flow.stateIn
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
@@ -74,8 +72,10 @@ data object MoreTab : Tab {
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = rememberScreenModel { MoreScreenModel() }
         val downloadQueueState by screenModel.downloadQueueState.collectAsState()
+        val animeDownloadQueueState by screenModel.animeDownloadQueueState.collectAsState()
         MoreScreen(
             downloadQueueStateProvider = { downloadQueueState },
+            animeDownloadQueueStateProvider = { animeDownloadQueueState },
             downloadedOnly = screenModel.downloadedOnly,
             onDownloadedOnlyChange = { screenModel.downloadedOnly = it },
             incognitoMode = screenModel.incognitoMode,
@@ -116,7 +116,8 @@ data object MoreTab : Tab {
 }
 
 private class MoreScreenModel(
-    private val downloadManager: DownloadManager = Injekt.get(),
+    downloadManager: DownloadManager = Injekt.get(),
+    animeDownloadManager: AnimeDownloadManager = Injekt.get(),
     preferences: BasePreferences = Injekt.get(),
     // SY -->
     uiPreferences: UiPreferences = Injekt.get(),
@@ -131,26 +132,22 @@ private class MoreScreenModel(
     val showNavHistory by uiPreferences.showNavHistory.asState(screenModelScope)
     // SY <--
 
-    private var _downloadQueueState: MutableStateFlow<DownloadQueueState> = MutableStateFlow(DownloadQueueState.Stopped)
-    val downloadQueueState: StateFlow<DownloadQueueState> = _downloadQueueState.asStateFlow()
+    val downloadQueueState = combine(downloadManager.isDownloaderRunning, downloadManager.queueState) { running, queue ->
+        queueStatus(running, queue.size)
+    }.stateIn(screenModelScope, SharingStarted.WhileSubscribed(), DownloadQueueState.Stopped)
 
-    init {
-        // Handle running/paused status change and queue progress updating
-        screenModelScope.launchIO {
-            combine(
-                downloadManager.isDownloaderRunning,
-                downloadManager.queueState,
-            ) { isRunning, downloadQueue -> Pair(isRunning, downloadQueue.size) }
-                .collectLatest { (isDownloading, downloadQueueSize) ->
-                    val pendingDownloadExists = downloadQueueSize != 0
-                    _downloadQueueState.value = when {
-                        !pendingDownloadExists -> DownloadQueueState.Stopped
-                        !isDownloading -> DownloadQueueState.Paused(downloadQueueSize)
-                        else -> DownloadQueueState.Downloading(downloadQueueSize)
-                    }
-                }
-        }
-    }
+    val animeDownloadQueueState = combine(
+        animeDownloadManager.isDownloaderRunning,
+        animeDownloadManager.queueState,
+    ) { running, queue ->
+        queueStatus(running, queue.size)
+    }.stateIn(screenModelScope, SharingStarted.WhileSubscribed(), DownloadQueueState.Stopped)
+}
+
+internal fun queueStatus(running: Boolean, count: Int): DownloadQueueState = when {
+    count == 0 -> DownloadQueueState.Stopped
+    running -> DownloadQueueState.Downloading(count)
+    else -> DownloadQueueState.Paused(count)
 }
 
 sealed interface DownloadQueueState {
