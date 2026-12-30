@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.player
 import android.graphics.Rect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -17,14 +18,17 @@ import eu.kanade.tachiyomi.ui.player.controls.PlayerControls
 internal fun PlayerHost(
     player: AniyomiMPVView,
     viewModel: PlayerViewModel,
+    avoidDisplayCutout: Boolean,
     onBoundsChanged: (Rect) -> Unit,
     onBackPress: () -> Unit,
 ) {
     TachiyomiTheme {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
+            // Edge-to-edge windows can extend into the cutout even when the window requests NEVER.
+            val surface = if (avoidDisplayCutout) Modifier.displayCutoutPadding() else Modifier
             AndroidView(
                 factory = { player },
-                modifier = Modifier.fillMaxSize().onGloballyPositioned {
+                modifier = surface.fillMaxSize().onGloballyPositioned {
                     val bounds = it.boundsInWindow()
                     onBoundsChanged(
                         Rect(
