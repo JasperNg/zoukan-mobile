@@ -46,6 +46,7 @@ import eu.kanade.tachiyomi.data.connections.ConnectionsManager
 import eu.kanade.tachiyomi.data.connections.discord.DiscordAccount
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.WebViewProxy
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.toast
@@ -120,8 +121,13 @@ class DiscordLoginScreen : Screen() {
         var isActive by remember { mutableStateOf(true) }
         var isTokenRead by remember { mutableStateOf(false) }
 
+        var proxyReady by remember { mutableStateOf(!Injekt.get<NetworkHelper>().isDohEnabled()) }
         DisposableEffect(Unit) {
-            onDispose { isActive = false }
+            val proxy = if (proxyReady) null else WebViewProxy.acquire { proxyReady = true }
+            onDispose {
+                isActive = false
+                proxy?.close()
+            }
         }
         // KMK <--
 
@@ -236,6 +242,9 @@ class DiscordLoginScreen : Screen() {
                 }
             },
         ) { contentPadding ->
+            // KMK -->
+            if (!proxyReady) return@Scaffold
+            // KMK <--
             WebView(
                 state = state,
                 modifier = Modifier

@@ -143,10 +143,13 @@ object WebViewProxy {
             return
         }
 
+        val network = Injekt.get<NetworkHelper>()
+        val dohEnabled = network.isDohEnabled()
         val server = try {
             TunnelServer(
-                dns = { Injekt.get<NetworkHelper>().client.dns },
+                dns = { network.dns },
                 okHttpAddress = okHttpAddresses::get,
+                allowHttp = dohEnabled,
             )
         } catch (e: Exception) {
             xLogE("Failed to start the WebView proxy", e)
@@ -155,10 +158,7 @@ object WebViewProxy {
         }
         this.server = server
 
-        // Only HTTPS: Cloudflare challenges are served over it, and plain HTTP would need a forwarding proxy
-        val config = ProxyConfig.Builder()
-            .addProxyRule(server.address, ProxyConfig.MATCH_HTTPS)
-            .build()
+        val config = webViewProxyConfig(server.address, dohEnabled)
         try {
             ProxyController.getInstance().setProxyOverride(config, mainExecutor) {
                 // A stop and a start may have happened before this override was applied
@@ -236,16 +236,21 @@ object WebViewProxy {
     }
 }
 
-/**
- * Bounded loopback CONNECT server. Native media also needs absolute-form HTTP forwarding.
- */
+// Cloudflare needs HTTPS only. With DoH, route plain HTTP through the same resolver too.
+internal fun webViewProxyConfig(address: String, dohEnabled: Boolean): ProxyConfig = ProxyConfig.Builder()
+    .addProxyRule(address, ProxyConfig.MATCH_HTTPS)
+    .apply { if (dohEnabled) addProxyRule(address, ProxyConfig.MATCH_HTTP) }
+    .build()
+
+/** Bounded loopback CONNECT server with optional absolute-form HTTP forwarding. */
 internal class TunnelServer(
     private val dns: () -> Dns,
     private val okHttpAddress: (host: String) -> InetAddress?,
     // Other apps on the device can reach the proxy too: don't let them reach the device itself through it
     private val isAllowedTarget: (InetAddress) -> Boolean = { !it.isOnDevice() },
     maxConnections: Int = MAX_CONNECTIONS,
-    private val allowHttp: Boolean = false,
+    private val media: Boolean = false,
+    private val allowHttp: Boolean = media,
 ) : Closeable {
 
     // IPv4, as a bare IPv6 address like ::1 is not a valid proxy rule
@@ -330,15 +335,16 @@ internal class TunnelServer(
             upstream = remote
 
             if (forwardHead == null) {
-                client.reply(if (allowHttp) "200 Connection Established" else "200 Connection established")
+                client.reply(if (media) "200 Connection Established" else "200 Connection established")
             } else {
                 remote.getOutputStream().write(forwardHead.toByteArray(Charsets.ISO_8859_1))
             }
-            if (allowHttp) remote.soTimeout = MEDIA_TIMEOUT_MS
+            val closeOnResponseEnd = media || forwardHead != null
+            if (closeOnResponseEnd) remote.soTimeout = RESPONSE_TIMEOUT_MS
             client.soTimeout = 0
             client.tcpNoDelay = true
 
-            val tunnel = Tunnel(client, remote)
+            val tunnel = Tunnel(client, remote, closeOnResponseEnd)
             val download = executor.submit { tunnel.relay(remote, client) }
             tunnel.relay(client, remote)
             download.get()
@@ -378,7 +384,11 @@ internal class TunnelServer(
     /**
      * Relays one direction of a tunnel. Each side is closed once both directions are done, or at the first error.
      */
-    private inner class Tunnel(private val client: Socket, private val upstream: Socket) {
+    private inner class Tunnel(
+        private val client: Socket,
+        private val upstream: Socket,
+        private val closeOnResponseEnd: Boolean,
+    ) {
         private val finished = AtomicInteger(0)
 
         fun relay(from: Socket, to: Socket) {
@@ -392,7 +402,7 @@ internal class TunnelServer(
                     output.write(buffer, 0, read)
                 }
                 to.shutdownOutput()
-                if ((allowHttp && from === upstream) || finished.incrementAndGet() == 2) closeBoth()
+                if ((closeOnResponseEnd && from === upstream) || finished.incrementAndGet() == 2) closeBoth()
             } catch (_: IOException) {
                 closeBoth()
             }
@@ -435,7 +445,7 @@ internal class TunnelServer(
 
         // Well above the 32 connections Chromium opens to one proxy by default
         private const val MAX_CONNECTIONS = 128
-        private const val MEDIA_TIMEOUT_MS = 120_000
+        private const val RESPONSE_TIMEOUT_MS = 120_000
         private const val HEADER_TIMEOUT_MS = 10_000
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val FALLBACK_CONNECT_TIMEOUT_MS = 3_000

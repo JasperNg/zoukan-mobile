@@ -15,7 +15,7 @@ internal class DohHttpProxy(
         okHttpAddress = { null },
         isAllowedTarget = isAllowedTarget,
         maxConnections = 16,
-        allowHttp = true,
+        media = true,
     )
 
     val url = "http://${server.address}"

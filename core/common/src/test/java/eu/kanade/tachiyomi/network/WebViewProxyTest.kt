@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.network
 
+import androidx.webkit.ProxyConfig
 import io.kotest.matchers.shouldBe
 import okhttp3.Dns
 import org.junit.jupiter.api.Test
@@ -31,6 +32,14 @@ class WebViewProxyTest {
     fun `The family OkHttp used comes first, its address at the head`() {
         listOf(ipv4a, ipv4b, ipv6a, ipv6b).orderLikeOkHttp(ipv4b) shouldBe listOf(ipv4b, ipv4a, ipv6a, ipv6b)
         listOf(ipv4a, ipv4b, ipv6a, ipv6b).orderLikeOkHttp(ipv6b) shouldBe listOf(ipv6b, ipv6a, ipv4a, ipv4b)
+    }
+
+    @Test
+    fun `WebView routes HTTP as well as HTTPS through the listener only with DoH`() {
+        val address = "127.0.0.1:49123"
+        fun rules(enabled: Boolean) = webViewProxyConfig(address, enabled).proxyRules.associate { it.schemeFilter to it.url }
+        rules(false) shouldBe mapOf(ProxyConfig.MATCH_HTTPS to address)
+        rules(true) shouldBe mapOf(ProxyConfig.MATCH_HTTPS to address, ProxyConfig.MATCH_HTTP to address)
     }
 
     @Test
