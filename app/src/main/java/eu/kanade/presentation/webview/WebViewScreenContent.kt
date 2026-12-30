@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -60,13 +61,19 @@ import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
 import logcat.LogPriority
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import tachiyomi.core.common.Constants
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 
 class WebViewWindow(webContent: WebContent, val navigator: WebViewNavigator) {
     var state by mutableStateOf(WebViewState(webContent))
+    var lastUrl by mutableStateOf((webContent as? WebContent.Url)?.url ?: "about:blank")
+    val cookieUrl get() = lastUrl.toHttpUrlOrNull()
+    var showCloudflareHelp by mutableStateOf(false)
     var popupMessage: Message? = null
         private set
     var webView: WebView? = null
@@ -105,8 +112,8 @@ fun WebViewScreenContent(
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
 
-    var currentUrl by remember { mutableStateOf(url) }
-    var showCloudflareHelp by remember { mutableStateOf(false) }
+    val currentUrl = currentWindow.lastUrl
+    LaunchedEffect(currentWindow, currentUrl) { onUrlChange(currentUrl) }
     var isActive by remember { mutableStateOf(true) }
     // KMK -->
     var isRendererGone by remember { mutableStateOf(false) }
@@ -127,21 +134,18 @@ fun WebViewScreenContent(
     }
     // KMK <--
 
-    val webClient = remember {
+    val webClient = remember(currentWindow) {
         object : AccompanistWebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                url?.let {
-                    currentUrl = it
-                    onUrlChange(it)
-                }
+                url?.let { currentWindow.lastUrl = it }
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
                 scope.launch {
                     val html = view.getHtml()
-                    showCloudflareHelp = "window._cf_chl_opt" in html || "Ray ID is" in html
+                    currentWindow.showCloudflareHelp = "window._cf_chl_opt" in html || "Ray ID is" in html
                 }
             }
 
@@ -151,10 +155,7 @@ fun WebViewScreenContent(
                 isReload: Boolean,
             ) {
                 super.doUpdateVisitedHistory(view, url, isReload)
-                url?.let {
-                    currentUrl = it
-                    onUrlChange(it)
-                }
+                url?.let { currentWindow.lastUrl = it }
             }
 
             override fun shouldOverrideUrlLoading(
@@ -194,7 +195,7 @@ fun WebViewScreenContent(
                 // Not handling it kills the app along with the page
                 logcat(LogPriority.ERROR) {
                     "WebView renderer gone: crashed=${detail.didCrash()}, " +
-                        "priority=${detail.rendererPriorityAtExit()}, url=$currentUrl"
+                        "priority=${detail.rendererPriorityAtExit()}, url=${currentWindow.lastUrl}"
                 }
                 view.context.toast(MR.strings.information_webview_crashed, Toast.LENGTH_LONG)
                 onNavigateUp()
@@ -203,7 +204,7 @@ fun WebViewScreenContent(
         }
     }
 
-    val webChromeClient = remember {
+    val webChromeClient = remember(currentWindow) {
         object : AccompanistWebChromeClient() {
             override fun onCreateWindow(
                 view: WebView,
@@ -212,11 +213,17 @@ fun WebViewScreenContent(
                 resultMsg: Message,
             ): Boolean {
                 // if it wasn't initiated by a user gesture, we should ignore it like a normal browser would
-                if (isUserGesture) {
+                if (isUserGesture && windowStack.lastItemOrNull === currentWindow) {
                     windowStack.push(WebViewWindow(resultMsg, WebViewNavigator(coroutineScope)))
                     return true
                 }
                 return false
+            }
+
+            override fun onCloseWindow(window: WebView) {
+                if (windowStack.size > 1 && windowStack.lastItemOrNull?.webView === window) {
+                    windowStack.pop()
+                }
             }
 
             override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult): Boolean {
@@ -279,6 +286,7 @@ fun WebViewScreenContent(
                         subtitle = currentUrl,
                         navigateUp = onNavigateUp,
                         navigationIcon = Icons.Outlined.Close,
+                        navigationIconDescription = stringResource(MR.strings.action_close),
                         actions = {
                             AppBarActions(
                                 persistentListOf(
@@ -316,6 +324,7 @@ fun WebViewScreenContent(
                                     ),
                                     AppBar.OverflowAction(
                                         title = stringResource(MR.strings.pref_clear_cookies),
+                                        enabled = currentWindow.cookieUrl != null,
                                         onClick = { onClearCookies(currentUrl) },
                                     ),
                                 ).builder().apply {
@@ -334,18 +343,16 @@ fun WebViewScreenContent(
                         },
                     )
 
-                    if (showCloudflareHelp) {
+                    if (currentWindow.showCloudflareHelp) {
                         Surface(
                             modifier = Modifier.padding(8.dp),
                         ) {
                             WarningBanner(
-                                textRes = MR.strings.information_cloudflare_help,
+                                textRes = KMR.strings.cloudflare_project_help,
                                 modifier = Modifier
                                     .clip(MaterialTheme.shapes.small)
                                     .clickable {
-                                        uriHandler.openUri(
-                                            "https://komikku-app.github.io/docs/guides/troubleshooting/#cloudflare",
-                                        )
+                                        uriHandler.openUri(Constants.URL_HELP)
                                     },
                             )
                         }

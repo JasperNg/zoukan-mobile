@@ -8,7 +8,6 @@ package eu.kanade.tachiyomi.data.connections.discord
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -210,12 +209,11 @@ class DiscordRPCService : Service() {
         val builder = context.notificationBuilder(Notifications.CHANNEL_DISCORD_RPC) {
             setSmallIcon(R.drawable.ic_discord_24dp)
             setColor(ContextCompat.getColor(context, R.color.ic_launcher))
-            setLargeIcon(BitmapFactory.decodeResource(context.resources, R.drawable.komikku))
             // KMK -->
             setContentText(context.stringResource(KMR.strings.pref_discord_rpc))
             // KMK <--
             // KMK -->
-            setContentTitle(context.stringResource(MR.strings.app_name))
+            setContentTitle(context.getString(R.string.app_name))
             addAction(R.drawable.ic_close_24dp, context.stringResource(SYMR.strings.action_stop), stopIntent)
             // KMK <--
             setAutoCancel(false)
@@ -484,16 +482,15 @@ class DiscordRPCService : Service() {
             // KMK -->
             title: String? = null,
             state: String?,
-            imageUrl: String,
+            imageUrl: String?,
             timestamps: Activity.Timestamps?,
             sinceTime: Long = since,
-            appName: String = context.stringResource(MR.strings.app_name),
+            appName: String = context.getString(R.string.app_name),
             // KMK <--
         ) {
             val customMessage = connectionsPreferences.discordCustomMessage.get()
             val showButtons = connectionsPreferences.discordShowButtons.get()
             val showDownloadButton = connectionsPreferences.discordShowDownloadButton.get()
-            val showDiscordButton = connectionsPreferences.discordShowDiscordButton.get()
 
             val name = title ?: appName
             val details = customMessage.takeIf { it.isNotBlank() }
@@ -502,23 +499,8 @@ class DiscordRPCService : Service() {
                 ?: context.stringResource(discordScreen.details)
             // KMK <--
 
-            // Build buttons only if needed
-            val buttonLabels = mutableListOf<String>().apply {
-                if (showButtons) {
-                    if (showDownloadButton) add(/* KMK --> */context.stringResource(DOWNLOAD_BUTTON_LABEL_RES, appName)/* KMK <-- */)
-                    if (showDiscordButton) add(DISCORD_BUTTON_LABEL)
-                }
-            }
-
-            val buttonUrls = mutableListOf<String>().apply {
-                if (showButtons) {
-                    if (showDownloadButton) add(DOWNLOAD_BUTTON_URL)
-                    if (showDiscordButton) add(DISCORD_BUTTON_URL)
-                }
-            }
-
-            val metadata = if (buttonLabels.isNotEmpty()) {
-                Activity.Metadata(buttonUrls = buttonUrls)
+            val buttonLabels = if (showButtons && showDownloadButton) {
+                listOf(context.stringResource(KMR.strings.discord_download_zoukan, appName))
             } else {
                 null
             }
@@ -531,19 +513,17 @@ class DiscordRPCService : Service() {
                     type = ActivityType.WATCHING.value,
                     timestamps = timestamps,
                     assets = Activity.Assets(
-                        largeImage = "$MP_PREFIX$imageUrl",
-                        smallImage = "$MP_PREFIX${DiscordScreen.APP.imageUrl}",
+                        largeImage = imageUrl?.let { "$MP_PREFIX$it" },
                         // KMK -->
                         largeText = context.stringResource(
                             KMR.strings.discord_status_description,
                             context.stringResource(discordScreen.details),
                             title ?: context.stringResource(discordScreen.text),
                         ),
-                        smallText = context.stringResource(KMR.strings.discord_app_description),
                         // KMK <--
                     ),
-                    buttons = buttonLabels.takeIf { it.isNotEmpty() },
-                    metadata = metadata,
+                    buttons = buttonLabels,
+                    metadata = buttonLabels?.let { Activity.Metadata(buttonUrls = listOf(DOWNLOAD_BUTTON_URL)) },
                 ),
                 since = sinceTime,
             )

@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.collections.immutable.ImmutableList
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.clearFocusOnSoftKeyboardHide
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
@@ -80,6 +81,7 @@ fun AppBar(
     // Up button
     navigateUp: (() -> Unit)? = null,
     navigationIcon: ImageVector? = null,
+    navigationIconDescription: String = stringResource(MR.strings.action_bar_up_description),
     // Menu
     actions: @Composable RowScope.() -> Unit = {},
     // Action mode
@@ -105,6 +107,7 @@ fun AppBar(
         },
         navigateUp = navigateUp,
         navigationIcon = navigationIcon,
+        navigationIconDescription = navigationIconDescription,
         actions = {
             if (isActionMode) {
                 actionModeActions()
@@ -128,6 +131,7 @@ fun AppBar(
     // Up button
     navigateUp: (() -> Unit)? = null,
     navigationIcon: ImageVector? = null,
+    navigationIconDescription: String = stringResource(MR.strings.action_bar_up_description),
     // Menu
     actions: @Composable RowScope.() -> Unit = {},
     // Action mode
@@ -158,13 +162,19 @@ fun AppBar(
                         // KMK <--
                         navigateUp?.let {
                             IconButton(onClick = it) {
-                                UpIcon(navigationIcon = navigationIcon)
+                                UpIcon(
+                                    navigationIcon = navigationIcon,
+                                    contentDescription = navigationIconDescription,
+                                )
                             }
                         }
                         // KMK -->
                         goHome?.let {
                             IconButton(onClick = { it.invoke() }) {
-                                UpIcon(navigationIcon = Icons.Filled.Home)
+                                UpIcon(
+                                    navigationIcon = Icons.Filled.Home,
+                                    contentDescription = stringResource(KMR.strings.navigate_home),
+                                )
                             }
                         }
                         // KMK <--
@@ -292,6 +302,7 @@ fun AppBarActions(
         ) {
             overflowActions.map {
                 DropdownMenuItem(
+                    enabled = it.enabled,
                     onClick = {
                         it.onClick()
                         showMenu = false
@@ -482,12 +493,13 @@ fun SearchToolbar(
 fun UpIcon(
     modifier: Modifier = Modifier,
     navigationIcon: ImageVector? = null,
+    contentDescription: String = stringResource(MR.strings.action_bar_up_description),
 ) {
     val icon = navigationIcon
         ?: Icons.AutoMirrored.Outlined.ArrowBack
     Icon(
         imageVector = icon,
-        contentDescription = stringResource(MR.strings.action_bar_up_description),
+        contentDescription = contentDescription,
         modifier = modifier,
     )
 }
@@ -512,6 +524,9 @@ sealed interface AppBar {
 
     data class OverflowAction(
         val title: String,
+        val enabled: Boolean,
         val onClick: () -> Unit,
-    ) : AppBarAction
+    ) : AppBarAction {
+        constructor(title: String, onClick: () -> Unit) : this(title, true, onClick)
+    }
 }

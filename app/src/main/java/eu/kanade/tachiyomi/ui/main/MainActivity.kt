@@ -55,6 +55,7 @@ import androidx.core.util.Consumer
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
 import androidx.lifecycle.lifecycleScope
+import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.NavigatorDisposeBehavior
@@ -66,10 +67,9 @@ import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.presentation.components.AppStateBanners
 import eu.kanade.presentation.components.DownloadedOnlyBannerBackgroundColor
 import eu.kanade.presentation.components.IncognitoModeBannerBackgroundColor
-import eu.kanade.presentation.components.IndexingBannerBackgroundColor
-import eu.kanade.presentation.components.RestoringBannerBackgroundColor
-import eu.kanade.presentation.components.SyncingBannerBackgroundColor
-import eu.kanade.presentation.components.UpdatingBannerBackgroundColor
+import eu.kanade.presentation.components.ProgressBanner
+import eu.kanade.presentation.components.progressBanner
+import eu.kanade.presentation.components.useDarkStatusIcons
 import eu.kanade.presentation.more.settings.screen.ConfigureExhDialog
 import eu.kanade.presentation.more.settings.screen.about.AboutScreen.Companion.getReleaseNotes
 import eu.kanade.presentation.more.settings.screen.about.WhatsNewDialog
@@ -79,7 +79,11 @@ import eu.kanade.presentation.util.AssistContentScreen
 import eu.kanade.presentation.util.DefaultNavigatorScreenTransition
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.anime.data.library.AnimeLibraryUpdateJob
 import eu.kanade.tachiyomi.anime.ui.browse.AnimeExtensionStoresScreen
+import eu.kanade.tachiyomi.anime.ui.browse.AnimeGlobalSearchScreen
+import eu.kanade.tachiyomi.anime.ui.browse.BrowseAnimeSourceScreen
+import eu.kanade.tachiyomi.anime.ui.detail.AnimeScreen
 import eu.kanade.tachiyomi.data.BackupRestoreStatus
 import eu.kanade.tachiyomi.data.LibraryUpdateStatus
 import eu.kanade.tachiyomi.data.SyncStatus
@@ -147,8 +151,18 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import java.util.LinkedList
+import tachiyomi.anime.domain.library.service.LibraryPreferences as AnimeLibraryPreferences
+
+internal fun Screen.exitOnIncognitoEnd(): Boolean = when (this) {
+    is BrowseSourceScreen, is BrowseAnimeSourceScreen, is AnimeGlobalSearchScreen -> true
+    is MangaScreen -> fromSource
+    is AnimeScreen -> fromSource
+    else -> false
+}
 
 class MainActivity : BaseActivity() {
+
+    private val animeLibraryPreferences: AnimeLibraryPreferences by injectLazy()
 
     private val libraryPreferences: LibraryPreferences by injectLazy()
     private val preferences: BasePreferences by injectLazy()
@@ -255,13 +269,19 @@ class MainActivity : BaseActivity() {
             val surface = MaterialTheme.colorScheme.surface
             // Match the window behind the moving content to the actual palette, including AMOLED.
             SideEffect { windowBackground.color = surface.toArgb() }
+            val animeProgress by AnimeLibraryUpdateJob.updateProgress.collectAsState()
+            val showAnimeUpdates by remember { animeLibraryPreferences.showUpdatingProgressBanner() }.collectAsState()
+            val banner = progressBanner(
+                mangaUpdating = updating,
+                animeProgress = animeProgress,
+                showAnimeUpdates = showAnimeUpdates,
+                syncing = syncing,
+                restoring = restoring,
+                indexing = indexing,
+            )
+            val bannerBackground = MaterialTheme.colorScheme.secondary
             val statusBarBackgroundColor = when {
-                // KMK -->
-                updating -> UpdatingBannerBackgroundColor
-                syncing -> SyncingBannerBackgroundColor
-                restoring -> RestoringBannerBackgroundColor
-                // KMK <--
-                indexing -> IndexingBannerBackgroundColor
+                banner != null -> bannerBackground
                 downloadOnly -> DownloadedOnlyBannerBackgroundColor
                 incognito -> IncognitoModeBannerBackgroundColor
                 else -> surface
@@ -271,7 +291,7 @@ class MainActivity : BaseActivity() {
                 val lightStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK)
                 val darkStyle = SystemBarStyle.dark(Color.TRANSPARENT)
                 enableEdgeToEdge(
-                    statusBarStyle = if (statusBarBackgroundColor.luminance() > 0.5) lightStyle else darkStyle,
+                    statusBarStyle = if (statusBarBackgroundColor.useDarkStatusIcons()) lightStyle else darkStyle,
                     navigationBarStyle = if (surface.luminance() > 0.5) lightStyle else darkStyle,
                 )
             }
@@ -342,15 +362,15 @@ class MainActivity : BaseActivity() {
                         AppStateBanners(
                             downloadedOnlyMode = downloadOnly,
                             incognitoMode = incognito,
-                            indexing = indexing,
-                            // KMK -->
-                            restoring = restoring,
-                            syncing = syncing,
-                            updating = updating,
-                            progress = updatingProgress.takeIf { updating }
-                                ?: syncingProgress.takeIf { syncing }
-                                ?: restoringProgress.takeIf { restoring },
-                            // KMK <--
+                            banner = banner,
+                            bannerBackground = bannerBackground,
+                            progress = when (banner) {
+                                ProgressBanner.MangaUpdate -> updatingProgress
+                                ProgressBanner.AnimeUpdate -> animeProgress
+                                ProgressBanner.Sync -> syncingProgress
+                                ProgressBanner.Restore -> restoringProgress
+                                else -> null
+                            },
                             modifier = Modifier.windowInsetsPadding(scaffoldInsets),
                         )
                     },
@@ -386,10 +406,7 @@ class MainActivity : BaseActivity() {
                         .drop(1)
                         .filter { !it }
                         .onEach {
-                            val currentScreen = navigator.lastItem
-                            if (currentScreen is BrowseSourceScreen ||
-                                (currentScreen is MangaScreen && currentScreen.fromSource)
-                            ) {
+                            if (navigator.lastItem.exitOnIncognitoEnd()) {
                                 navigator.popUntilRoot()
                             }
                         }

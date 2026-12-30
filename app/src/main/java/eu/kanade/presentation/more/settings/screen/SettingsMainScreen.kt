@@ -124,8 +124,9 @@ object SettingsMainScreen : Screen() {
                 // SY <--
                 val indexSelected = if (twoPane) {
                     items.indexOfFirst { it.screen::class == navigator.items.first()::class }
-                        .also {
-                            LaunchedEffect(Unit) {
+                        .takeIf { it in items.indices }
+                        ?.also {
+                            LaunchedEffect(it) {
                                 state.animateScrollToItem(it)
                                 if (it > 0) {
                                     // Lift scroll

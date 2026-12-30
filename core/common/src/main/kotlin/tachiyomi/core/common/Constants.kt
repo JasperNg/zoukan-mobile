@@ -1,10 +1,8 @@
 package tachiyomi.core.common
 
 object Constants {
-    const val SPONSOR = "https://github.com/sponsors/cuong-tran"
-
-    const val URL_HELP = "https://komikku-app.github.io/docs/guides/troubleshooting/"
-    const val URL_HELP_UPCOMING = "https://komikku-app.github.io/docs/faq/updates/upcoming"
+    const val URL_HELP = "https://github.com/JasperNg/zoukan-mobile"
+    const val URL_HELP_UPCOMING = URL_HELP
 
     const val MANGA_EXTRA = "manga"
     const val ANIME_EXTRA = "anime"

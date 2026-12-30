@@ -294,4 +294,14 @@
     <string name="backup_simkl">Simkl</string>
     <string name="backup_tracker_tokens_info">This backup will contain unencrypted tracker logins. Keep the file private.</string>
     <string name="restore_tracker_tokens_info">Restoring tracker tokens replaces saved logins, including accounts shared by manga and anime.</string>
+    <string name="incognito_history_summary">Pauses reading and watch history</string>
+    <string name="navigate_home">Go home</string>
+    <string name="redundant_extension_warning">This extension is redundant and will not be used in this version of %s.</string>
+    <string name="updating_anime_library">Updating anime library</string>
+    <string name="project_help">Zoukan on GitHub</string>
+    <string name="discord_buttons_summary">Allow links in your Discord activity</string>
+    <string name="discord_download_zoukan">Download %s</string>
+    <string name="onboarding_project_intro">New to %s? Visit the project page for help.</string>
+    <string name="onboarding_project_storage">If you already use %s, choose your existing storage folder.</string>
+    <string name="cloudflare_project_help">Trouble with Cloudflare? Open Zoukan on GitHub.</string>
 </resources>

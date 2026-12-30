@@ -22,6 +22,9 @@ import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.notify
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import logcat.LogPriority
 import tachiyomi.anime.domain.library.service.LibraryPreferences
 import tachiyomi.anime.domain.library.service.LibraryPreferences.Companion.DEVICE_CHARGING
@@ -60,12 +63,17 @@ class AnimeLibraryUpdateJob(private val context: Context, params: WorkerParamete
             if (DEVICE_ONLY_ON_WIFI in restrictions && !context.activeNetworkState().isWifi) return Result.retry()
         }
         setForegroundSafely()
+        progress.value = 0f
         return try {
             val report = Injekt.get<AnimeLibraryUpdater>().update(
                 maxSources = MemoryTier.maxConcurrentLibraryUpdateSources(context),
                 categoryId = inputData.getLong(CATEGORY, -1L),
                 animeIds = inputData.getLongArray(IDS)?.toSet().orEmpty(),
             ) { current, total ->
+                if (total > 0) {
+                    // Concurrent source updates can report completed counts out of order.
+                    progress.update { it?.coerceAtLeast(current.toFloat() / total) }
+                }
                 context.notify(AnimeLibraryUpdateNotifier.PROGRESS, notifier.progress(current, total, cancel))
             }
             notifier.showResult(report)
@@ -76,11 +84,16 @@ class AnimeLibraryUpdateJob(private val context: Context, params: WorkerParamete
             logcat(LogPriority.ERROR, e)
             Result.failure()
         } finally {
+            progress.value = null
             context.cancelNotification(AnimeLibraryUpdateNotifier.PROGRESS)
         }
     }
 
     companion object {
+        // Only the unique foreground run publishes progress. Null means no update is running.
+        private val progress = MutableStateFlow<Float?>(null)
+        val updateProgress = progress.asStateFlow()
+
         private const val TAG = "AnimeLibraryUpdate"
         private const val AUTO = "AnimeLibraryUpdate-auto"
         private const val SCHEDULE = "AnimeLibraryUpdate-schedule"
