@@ -259,6 +259,7 @@
     <string name="backup_restore_unified_summary">Merge manga and anime while keeping your edits and progress.</string>
     <string name="backup_restore_manga_summary">Merge only manga from Komikku, Mihon, Aniyomi or Zoukan. Your anime stays unchanged.</string>
     <string name="backup_restore_anime_summary">Merge only anime from Anikku, Aniyomi or Zoukan. Your manga stays unchanged.</string>
+    <string name="backup_restore_settings_info">Selected settings replace their current values on this device.</string>
     <string name="backup_restore_merge_info">Restore adds missing entries and categories, keeps your edits and bookmarks, and advances progress only when the backup is further ahead.</string>
     <string name="backup_no_matching_data">This file has no data for the selected restore mode.</string>
     <string name="backup_anime">Anime</string>

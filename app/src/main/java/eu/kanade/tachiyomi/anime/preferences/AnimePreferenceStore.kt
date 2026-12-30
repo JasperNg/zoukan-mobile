@@ -6,13 +6,6 @@ import tachiyomi.core.common.preference.PreferenceStore
 /** Share the app's backed-up store while keeping manga settings and state completely separate. */
 class AnimePreferenceStore(private val store: PreferenceStore) : PreferenceStore {
 
-    private fun String.scoped(): String = when {
-        Preference.isAppState(this) -> Preference.appStateKey(removePrefix(Preference.appStateKey("")).scoped())
-        Preference.isPrivate(this) -> Preference.privateKey(removePrefix(Preference.privateKey("")).scoped())
-        startsWith(PREFIX) -> this
-        else -> PREFIX + this
-    }
-
     override fun getString(key: String, defaultValue: String) = store.getString(key.scoped(), defaultValue)
 
     override fun getLong(key: String, defaultValue: Long) = store.getLong(key.scoped(), defaultValue)
@@ -41,7 +34,16 @@ class AnimePreferenceStore(private val store: PreferenceStore) : PreferenceStore
 
     override fun getAll() = store.getAll().filterKeys { it == it.scoped() }
 
-    private companion object {
-        const val PREFIX = "anime_"
+    internal companion object {
+        private const val PREFIX = "anime_"
+
+        fun key(key: String) = key.scoped()
+
+        private fun String.scoped(): String = when {
+            Preference.isAppState(this) -> Preference.appStateKey(removePrefix(Preference.appStateKey("")).scoped())
+            Preference.isPrivate(this) -> Preference.privateKey(removePrefix(Preference.privateKey("")).scoped())
+            startsWith(PREFIX) -> this
+            else -> PREFIX + this
+        }
     }
 }

@@ -42,7 +42,7 @@ class BackupRestorer(
     private val notifier: BackupNotifier,
     private val isSync: Boolean,
 ) {
-    private val preferenceRestorer by lazy { PreferenceRestorer(context, onlyMissing = !isSync) }
+    private val preferenceRestorer by lazy { PreferenceRestorer(context) }
 
     // These are only used for the pre-existing sync contract.
     private val categoriesRestorer by lazy { CategoriesRestorer() }
@@ -63,10 +63,11 @@ class BackupRestorer(
     suspend fun restore(uri: Uri, options: RestoreOptions, scope: RestoreScope = RestoreScope.UNIFIED) {
         val startTime = System.currentTimeMillis()
 
-        if (isSync) {
-            restoreSync(uri, options)
+        val selected = options.forScope(scope)
+        if (isSync && scope == RestoreScope.UNIFIED) {
+            restoreSync(uri, selected)
         } else {
-            withContext(Dispatchers.IO) { mergeBackup(uri, options, scope) }
+            withContext(Dispatchers.IO) { mergeBackup(uri, selected, scope) }
         }
 
         val time = System.currentTimeMillis() - startTime
@@ -97,13 +98,8 @@ class BackupRestorer(
                 onError = { errors.add(Date() to it) },
             ).restore(backup, scope, options)
         }
-        // Preferences are shared across libraries and source IDs can overlap.
-        if (scope != RestoreScope.UNIFIED) return
-        if (options.appSettings && backup.backupPreferences.isNotEmpty()) {
-            preferenceRestorer.restoreApp(backup.backupPreferences, backup.backupCategories.takeIf { options.categories })
-        }
-        if (options.sourceSettings && backup.backupSourcePreferences.isNotEmpty()) {
-            preferenceRestorer.restoreSource(backup.backupSourcePreferences)
+        if (scope == RestoreScope.UNIFIED && (options.appSettings || options.sourceSettings)) {
+            preferenceRestorer.restore(backup, options)
         }
     }
 
@@ -247,6 +243,7 @@ class BackupRestorer(
             preferences,
             categories,
         )
+        preferenceRestorer.rescheduleJobs()
 
         restoreProgress += 1
         with(notifier) {

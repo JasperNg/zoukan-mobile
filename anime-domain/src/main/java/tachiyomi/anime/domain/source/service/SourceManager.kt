@@ -15,6 +15,8 @@ interface SourceManager {
 
     fun getOrStub(sourceKey: Long): AnimeSource
 
+    fun getAll(): List<AnimeSource> = getCatalogueSources()
+
     fun getOnlineSources(): List<AnimeHttpSource>
 
     fun getCatalogueSources(): List<AnimeCatalogueSource>

@@ -72,19 +72,25 @@ abstract class BackupDeviceFixture {
         restore(file, scope)
     }
 
-    protected suspend fun restore(file: File, scope: RestoreScope) {
+    protected suspend fun restore(
+        file: File,
+        scope: RestoreScope,
+        options: RestoreOptions = RestoreOptions(appSettings = false, sourceSettings = false),
+    ) {
         BackupRestorer(app, BackupNotifier(app), isSync = false).restore(
             Uri.fromFile(file),
-            RestoreOptions(appSettings = false, sourceSettings = false),
+            options,
             scope,
         )
         // Entry errors are reported in a log, not propagated by BackupRestorer.
         if (errorLog.isFile) fail(errorLog.readText())
     }
 
-    protected suspend fun createBackup(scope: BackupScope): File {
+    protected suspend fun createBackup(
+        scope: BackupScope,
+        options: BackupOptions = BackupOptions(appSettings = false, sourceSettings = false),
+    ): File {
         val file = newFile()
-        val options = BackupOptions(appSettings = false, sourceSettings = false).forScope(scope)
         BackupCreator(app, isAutoBackup = false).backup(Uri.fromFile(file), options, scope)
         return file
     }

@@ -93,6 +93,8 @@ class AndroidAnimeSourceManager(
 
     override fun getStubSources() = stubs.values.filter { it.id !in sources.value }
 
+    override fun getAll() = sources.value.values.toList()
+
     override fun getOnlineSources() = sources.value.values.filterIsInstance<AnimeHttpSource>()
 
     override fun getCatalogueSources() = sources.value.values.filterIsInstance<AnimeCatalogueSource>()

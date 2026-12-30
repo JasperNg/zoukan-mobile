@@ -37,7 +37,7 @@ class BackupFileValidator(
             customButtons = backup.backupCustomButton.isNotEmpty(),
             savedSearchesFeeds = backup.backupSavedSearches.isNotEmpty() || backup.backupFeeds.isNotEmpty() ||
                 backup.backupAnimeSavedSearches.isNotEmpty() || backup.backupAnimeFeeds.isNotEmpty(),
-        )
+        ).forScope(scope)
         check(available.canRestore() || (!forRestore && backup.backupExtensions.isNotEmpty())) {
             context.stringResource(KMR.strings.backup_no_matching_data)
         }

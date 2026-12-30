@@ -30,7 +30,7 @@ class BackupJobsTest {
             BackupRestoreJob.scopeOf(input) shouldBe scope
             input.getString("location_uri") shouldBe uri
             input.getBoolean("sync", true) shouldBe false
-            RestoreOptions.fromBooleanArray(input.getBooleanArray("options")!!) shouldBe options
+            RestoreOptions.fromBooleanArray(input.getBooleanArray("options")!!) shouldBe options.forScope(scope)
         }
     }
 

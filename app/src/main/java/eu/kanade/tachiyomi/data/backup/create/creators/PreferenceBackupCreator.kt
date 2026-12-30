@@ -2,8 +2,12 @@ package eu.kanade.tachiyomi.data.backup.create.creators
 
 import eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource
 import eu.kanade.tachiyomi.animesource.preferenceKey
-import eu.kanade.tachiyomi.animesource.sourcePreferences
+import eu.kanade.tachiyomi.animesource.utils.preferencesKey
 import eu.kanade.tachiyomi.data.backup.AnimeBackupData
+import eu.kanade.tachiyomi.data.backup.create.BackupOptions
+import eu.kanade.tachiyomi.data.backup.isAppSetting
+import eu.kanade.tachiyomi.data.backup.isPrivateSetting
+import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
 import eu.kanade.tachiyomi.data.backup.models.BooleanPreferenceValue
@@ -16,55 +20,71 @@ import eu.kanade.tachiyomi.data.backup.models.withPrivateDiscordAccounts
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.preferenceKey
 import eu.kanade.tachiyomi.source.sourcePreferences
+import exh.source.EnhancedHttpSource
+import kotlinx.coroutines.flow.first
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import tachiyomi.anime.domain.source.service.SourceManager as AnimeSourceManager
 
 class PreferenceBackupCreator(
     private val sourceManager: SourceManager = Injekt.get(),
     private val preferenceStore: PreferenceStore = Injekt.get(),
+    private val animeSources: () -> AnimeSourceManager? = { AnimeBackupData.sourceManager },
+    private val readSource: (String) -> Map<String, *> = { sourcePreferences(it).all },
 ) {
+    internal suspend fun appendTo(backup: Backup, options: BackupOptions): Backup {
+        val sources = if (options.sourceSettings) {
+            sourceManager.isInitialized.first { it }
+            val anime = animeSources()
+            anime?.isInitialized?.first { it }
+            // Both APIs use source_<id>. Include delegated sources and saved settings for
+            // library sources whose extensions haven't been reinstalled yet.
+            val keys = buildSet {
+                addAll(mangaSourceKeys())
+                anime?.getAll()?.filterIsInstance<ConfigurableAnimeSource>()?.forEach { add(it.preferenceKey()) }
+                backup.backupSources.forEach { add(preferencesKey(it.sourceId)) }
+                backup.backupAnimeSources.forEach { add(preferencesKey(it.sourceId)) }
+            }
+            sourceSettings(keys, options.privateSettings)
+        } else {
+            emptyList()
+        }
+        return backup.copy(
+            backupPreferences = if (options.appSettings) createApp(options.privateSettings) else emptyList(),
+            backupSourcePreferences = sources,
+        )
+    }
 
-    fun createApp(includePrivatePreferences: Boolean): List<BackupPreference> {
-        return preferenceStore.getAll().toBackupPreferences()
-            // KMK -->
+    fun createApp(includePrivatePreferences: Boolean, includeStateSettings: Boolean = true): List<BackupPreference> {
+        return preferenceStore.getAll()
+            .filterKeys { isAppSetting(it) && (includeStateSettings || !Preference.isAppState(it)) }
+            .toBackupPreferences()
             .withPrivateDiscordAccounts()
-            // KMK <--
             .withPrivatePreferences(includePrivatePreferences)
     }
 
-    fun createSource(includePrivatePreferences: Boolean): List<BackupSourcePreferences> {
-        return sourceManager.getAll()
-            .filterIsInstance<ConfigurableSource>()
-            .map {
-                BackupSourcePreferences(
-                    it.preferenceKey(),
-                    it.sourcePreferences().all.toBackupPreferences()
-                        .withPrivatePreferences(includePrivatePreferences),
-                )
-            }
-            .filter { it.prefs.isNotEmpty() }
+    private fun mangaSourceKeys() = sourceManager.getAll().mapNotNull {
+        when (it) {
+            is ConfigurableSource -> it.preferenceKey()
+            is EnhancedHttpSource -> preferencesKey(it.id)
+            else -> null
+        }
     }
 
-    internal fun createAnimeSource(includePrivatePreferences: Boolean): List<BackupSourcePreferences> {
-        return AnimeBackupData.sourceManager?.getCatalogueSources().orEmpty()
-            .filterIsInstance<ConfigurableAnimeSource>()
-            .map {
-                BackupSourcePreferences(
-                    it.preferenceKey(),
-                    it.sourcePreferences().all.toBackupPreferences()
-                        .withPrivatePreferences(includePrivatePreferences),
-                )
-            }
-            .filter { it.prefs.isNotEmpty() }
+    fun createSource(includePrivatePreferences: Boolean) = sourceSettings(mangaSourceKeys(), includePrivatePreferences)
+
+    private fun sourceSettings(keys: Collection<String>, includePrivate: Boolean) = keys.mapNotNull { key ->
+        val settings = readSource(key).filterKeys { !Preference.isAppState(it) }
+            .toBackupPreferences().withPrivatePreferences(includePrivate)
+        if (settings.isEmpty()) null else BackupSourcePreferences(key, settings)
     }
 
     @Suppress("UNCHECKED_CAST")
     private fun Map<String, *>.toBackupPreferences(): List<BackupPreference> {
         return this
-            .filterKeys { !Preference.isAppState(it) }
             .mapNotNull { (key, value) ->
                 when (value) {
                     is Int -> BackupPreference(key, IntPreferenceValue(value))
@@ -84,6 +104,6 @@ class PreferenceBackupCreator(
         if (include) {
             this
         } else {
-            this.filter { !Preference.isPrivate(it.key) }
+            this.filter { !isPrivateSetting(it.key) }
         }
 }
