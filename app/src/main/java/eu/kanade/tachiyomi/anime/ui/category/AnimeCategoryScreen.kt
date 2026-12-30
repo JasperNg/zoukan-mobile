@@ -1,6 +1,5 @@
 package eu.kanade.tachiyomi.anime.ui.category
 
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarHost
@@ -15,7 +14,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -30,11 +28,11 @@ import eu.kanade.presentation.util.Screen
 import kotlinx.collections.immutable.toPersistentList
 import tachiyomi.anime.domain.category.model.Category
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
-import tachiyomi.presentation.core.util.plus
 
 class AnimeCategoryScreen : Screen() {
 
@@ -59,6 +57,7 @@ class AnimeCategoryScreen : Screen() {
             topBar = { behavior ->
                 AppBar(
                     title = stringResource(MR.strings.action_edit_categories),
+                    subtitle = stringResource(AYMR.strings.label_anime),
                     navigateUp = navigator::pop,
                     scrollBehavior = behavior,
                 )
@@ -78,7 +77,7 @@ class AnimeCategoryScreen : Screen() {
                 categories.isEmpty() -> EmptyScreen(MR.strings.information_empty_category, Modifier.padding(padding))
                 else -> ReorderableAnimeList(
                     entries = categories,
-                    padding = padding + PaddingValues(bottom = 80.dp),
+                    padding = padding,
                     id = { it.id },
                     listState = list,
                     onMove = model::changeOrder,

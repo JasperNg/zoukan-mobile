@@ -27,6 +27,7 @@ import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import eu.kanade.presentation.anime.components.AnimeCategoryDialog
 import eu.kanade.presentation.anime.components.AnimeConfirmDialog
+import eu.kanade.presentation.anime.components.AnimeLoadRetrySnackbar
 import eu.kanade.presentation.anime.components.animeLibraryRefreshing
 import eu.kanade.presentation.anime.library.AnimeLibraryContent
 import eu.kanade.presentation.anime.library.AnimeLibrarySettings
@@ -74,6 +75,7 @@ data object AnimeLibraryTab : Tab {
         val navigator = LocalNavigator.currentOrThrow
         val haptics = LocalHapticFeedback.current
         val host = rememberAnimeSnackbar(model)
+        if (state.pages.isNotEmpty()) AnimeLoadRetrySnackbar(state.loadError, host, model::retry)
         val refreshing = animeLibraryRefreshing()
         var dialog by rememberSaveable { mutableStateOf<Dialog?>(null) }
 
@@ -128,6 +130,7 @@ data object AnimeLibraryTab : Tab {
                 padding = padding,
                 refreshing = refreshing,
                 onRefresh = refresh,
+                onRetry = model::retry,
                 onCategory = model::setCategory,
                 onClick = { id ->
                     if (state.selection.isEmpty()) navigator.push(AnimeScreen(id)) else model.toggle(id)

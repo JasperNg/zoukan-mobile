@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.anime.ui.core
 
+import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.anime.library.animeGridColumns
 import eu.kanade.tachiyomi.anime.ui.library.AnimeLibraryFilter
 import eu.kanade.tachiyomi.anime.ui.library.AnimeLibraryItem
 import eu.kanade.tachiyomi.anime.ui.library.AnimeLibraryOptions
@@ -17,6 +19,16 @@ import tachiyomi.core.common.preference.TriState
 import tachiyomi.source.local.entries.anime.LocalAnimeSource
 
 class AnimeLibraryScreenModelTest {
+    @Test
+    fun `dense grids respect viewport padding and spacing without increasing the requested count`() {
+        animeGridColumns(10, 0.dp) shouldBe 1
+        animeGridColumns(10, 335.dp) shouldBe 2
+        animeGridColumns(10, 336.dp) shouldBe 3
+        animeGridColumns(10, 360.dp) shouldBe 3
+        animeGridColumns(10, 1200.dp) shouldBe 10
+        animeGridColumns(2, 1200.dp) shouldBe 2
+    }
+
     private val system = Category(0, "", 0, 0, hidden = false)
     private val regular = Category(1, "Watch list", 1, 0, hidden = false)
     private val hidden = Category(2, "Archive", 2, 0, hidden = true)

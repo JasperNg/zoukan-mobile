@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.anime.ui.history
 
-import eu.kanade.tachiyomi.anime.ui.detail.AnimeEvent
+import eu.kanade.presentation.util.ioCoroutineScope
+import eu.kanade.tachiyomi.anime.ui.detail.AnimeLoadObserver
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeStateScreenModel
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +30,7 @@ internal class AnimeHistoryScreenModel(
 ) : AnimeStateScreenModel<AnimeHistoryScreenModel.State>(State()) {
     data class State(
         val loading: Boolean = true,
+        val loadError: String? = null,
         val query: String? = null,
         val days: Map<LocalDate, List<HistoryWithRelations>> = emptyMap(),
         val hasHistory: Boolean = false,
@@ -36,20 +38,23 @@ internal class AnimeHistoryScreenModel(
 
     private val search = MutableStateFlow("")
 
-    init {
-        launchAction(onError = { mutableState.update { it.copy(loading = false) } }) {
-            // The DB query only knows the source title. Filter the observed rows so custom titles work too.
-            val recent = getHistory.subscribe("", unfinishedManga = null, unfinishedChapter = null, nonLibraryEntries = null)
-            combine(recent.onEmpty { emit(emptyList()) }, search) { items, query ->
-                val days = items.filter {
-                    it.title.contains(query, ignoreCase = true) || it.ogTitle.contains(query, ignoreCase = true)
-                }.groupBy { (it.readAt?.time ?: 0L).toLocalDate() }
-                days to items.isNotEmpty()
-            }.collect { (days, hasHistory) ->
-                mutableState.update { it.copy(loading = false, days = days, hasHistory = hasHistory) }
-            }
+    private val observer = AnimeLoadObserver(
+        scope = ioCoroutineScope,
+        setError = { error -> mutableState.update { it.copy(loading = error == null, loadError = error) } },
+    ) {
+        // The DB query only knows the source title. Filter the observed rows so custom titles work too.
+        val recent = getHistory.subscribe("", unfinishedManga = null, unfinishedChapter = null, nonLibraryEntries = null)
+        combine(recent.onEmpty { emit(emptyList()) }, search) { items, query ->
+            val days = items.filter {
+                it.title.contains(query, ignoreCase = true) || it.ogTitle.contains(query, ignoreCase = true)
+            }.groupBy { (it.readAt?.time ?: 0L).toLocalDate() }
+            days to items.isNotEmpty()
+        }.collect { (days, hasHistory) ->
+            mutableState.update { it.copy(loading = false, days = days, hasHistory = hasHistory) }
         }
     }
+
+    fun retry() = observer.retry()
 
     fun search(query: String?) {
         mutableState.update { it.copy(query = query) }
@@ -58,7 +63,7 @@ internal class AnimeHistoryScreenModel(
 
     fun resume(item: HistoryWithRelations) = launchAction {
         val id = resumeEpisode(nextEpisodes, item.mangaId, item.chapterId, item.read)
-        emit(AnimeEvent.Play(item.mangaId, id))
+        play(item.mangaId, id)
     }
 
     fun remove(target: HistoryRemoval) = launchAction {

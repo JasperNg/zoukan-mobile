@@ -3,10 +3,11 @@ package eu.kanade.tachiyomi.anime.ui.library
 import eu.kanade.domain.anime.interactor.SetAnimeSeenStatus
 import eu.kanade.domain.anime.interactor.UpdateAnime
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.presentation.util.ioCoroutineScope
 import eu.kanade.tachiyomi.anime.data.download.AnimeDownloadManager
 import eu.kanade.tachiyomi.anime.preferences.AnimeLibraryPreferences
 import eu.kanade.tachiyomi.anime.source.AnimeSourceManager
-import eu.kanade.tachiyomi.anime.ui.detail.AnimeEvent
+import eu.kanade.tachiyomi.anime.ui.detail.AnimeLoadObserver
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeStateScreenModel
 import eu.kanade.tachiyomi.anime.ui.detail.throwOnError
 import eu.kanade.tachiyomi.animesource.model.FetchType
@@ -64,6 +65,7 @@ internal class AnimeLibraryScreenModel(
 ) : AnimeStateScreenModel<AnimeLibraryScreenModel.State>(State()) {
     data class State(
         val loading: Boolean = true,
+        val loadError: String? = null,
         val pages: List<AnimeLibraryPage> = emptyList(),
         val categories: List<Category> = emptyList(),
         val options: AnimeLibraryOptions = AnimeLibraryOptions(),
@@ -82,69 +84,72 @@ internal class AnimeLibraryScreenModel(
     private val refreshes = MutableStateFlow(0)
     private val filters = AnimeLibraryFilter.entries.associateWith { it.preference(preferences) }
 
-    init {
-        launchAction(onError = { mutableState.update { it.copy(loading = false) } }) {
-            val options = observeOptions()
-            val needsCounts = combine(
-                filters.getValue(AnimeLibraryFilter.Downloaded).changes(),
-                preferences.downloadBadge().changes(),
-                base.downloadedOnly.changes(),
-            ) { filter, badge, only -> only || badge || filter != TriState.DISABLED }.distinctUntilChanged()
+    private val observer = AnimeLoadObserver(
+        scope = ioCoroutineScope,
+        setError = { error -> mutableState.update { it.copy(loading = error == null, loadError = error) } },
+    ) {
+        val options = observeOptions()
+        val needsCounts = combine(
+            filters.getValue(AnimeLibraryFilter.Downloaded).changes(),
+            preferences.downloadBadge().changes(),
+            base.downloadedOnly.changes(),
+        ) { filter, badge, only -> only || badge || filter != TriState.DISABLED }.distinctUntilChanged()
 
-            // Storage-provider calls run on IO, independently of search and sort changes.
-            val items = combine(
-                getLibrary.subscribe().onEmpty { emit(emptyList()) },
-                sources.catalogueSources,
-                needsCounts,
-                downloads.queueState,
-                refreshes,
-            ) { entries, _, count, _, _ -> entries to count }
-                .mapLatest { (entries, count) ->
-                    entries.map { entry ->
-                        currentCoroutineContext().ensureActive()
-                        val source = sources.getOrStub(entry.manga.source)
-                        AnimeLibraryItem(
-                            entry = entry,
-                            sourceName = source.name,
-                            language = source.lang,
-                            downloads = if (count) downloadCount(entry) else 0,
-                        )
-                    }
-                }
-            val trackedItems = combine(items, getTracks.subscribe()) { rows, byAnime ->
-                rows.map { row ->
-                    val tracks = byAnime[row.id].orEmpty()
-                    if (tracks.isEmpty()) {
-                        row
-                    } else {
-                        val scores = tracks.map { it.score }.filter { it > 0 }
-                        row.copy(tracked = true, trackerScore = scores.takeIf { it.isNotEmpty() }?.average())
-                    }
-                }
-            }
-            combine(trackedItems, categories.subscribe(), options, search) { entries, all, settings, query ->
-                State(
-                    loading = false,
-                    pages = libraryPages(all, entries, settings, query),
-                    categories = all,
-                    options = settings,
-                    libraryEmpty = entries.isEmpty(),
-                )
-            }.collect { result ->
-                mutableState.update { previous ->
-                    val active = result.pages.find { it.category.id == previous.activeCategoryId }
-                        ?: result.pages.getOrNull(preferences.lastUsedCategory().get())
-                        ?: result.pages.firstOrNull()
-                    val visible = result.pages.flatMapTo(hashSetOf()) { page -> page.items.map { it.id } }
-                    result.copy(
-                        activeCategoryId = active?.category?.id,
-                        query = previous.query,
-                        selection = previous.selection.intersect(visible),
+        // Storage-provider calls run on IO, independently of search and sort changes.
+        val items = combine(
+            getLibrary.subscribe().onEmpty { emit(emptyList()) },
+            sources.catalogueSources,
+            needsCounts,
+            downloads.queueState,
+            refreshes,
+        ) { entries, _, count, _, _ -> entries to count }
+            .mapLatest { (entries, count) ->
+                entries.map { entry ->
+                    currentCoroutineContext().ensureActive()
+                    val source = sources.getOrStub(entry.manga.source)
+                    AnimeLibraryItem(
+                        entry = entry,
+                        sourceName = source.name,
+                        language = source.lang,
+                        downloads = if (count) downloadCount(entry) else 0,
                     )
                 }
             }
+        val trackedItems = combine(items, getTracks.subscribe()) { rows, byAnime ->
+            rows.map { row ->
+                val tracks = byAnime[row.id].orEmpty()
+                if (tracks.isEmpty()) {
+                    row
+                } else {
+                    val scores = tracks.map { it.score }.filter { it > 0 }
+                    row.copy(tracked = true, trackerScore = scores.takeIf { it.isNotEmpty() }?.average())
+                }
+            }
+        }
+        combine(trackedItems, categories.subscribe(), options, search) { entries, all, settings, query ->
+            State(
+                loading = false,
+                pages = libraryPages(all, entries, settings, query),
+                categories = all,
+                options = settings,
+                libraryEmpty = entries.isEmpty(),
+            )
+        }.collect { result ->
+            mutableState.update { previous ->
+                val active = result.pages.find { it.category.id == previous.activeCategoryId }
+                    ?: result.pages.getOrNull(preferences.lastUsedCategory().get())
+                    ?: result.pages.firstOrNull()
+                val visible = result.pages.flatMapTo(hashSetOf()) { page -> page.items.map { it.id } }
+                result.copy(
+                    activeCategoryId = active?.category?.id,
+                    query = previous.query,
+                    selection = previous.selection.intersect(visible),
+                )
+            }
         }
     }
+
+    fun retry() = observer.retry()
 
     private fun observeOptions() = with(preferences) {
         val controls = filters.values + listOf(
@@ -290,7 +295,7 @@ internal class AnimeLibraryScreenModel(
                 episodes
             }
             val next = available.firstOrNull { it.lastSecondSeen > 0 } ?: available.firstOrNull() ?: continue
-            emit(AnimeEvent.Play(title.id, next.id))
+            play(title.id, next.id)
             return@launchAction
         }
         notifyUser(AYMR.strings.no_episodes_error)

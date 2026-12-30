@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.TravelExplore
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
@@ -21,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +39,8 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.anime.extension.AnimeExtensionManager
+import eu.kanade.tachiyomi.ui.home.HomeScreen
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import tachiyomi.anime.domain.manga.interactor.GetFavorites
@@ -44,10 +48,12 @@ import tachiyomi.anime.domain.source.model.Source
 import tachiyomi.anime.domain.source.repository.SourceRepository
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.ListGroupHeader
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.source.local.entries.anime.LocalAnimeSource
 import uy.kohesive.injekt.Injekt
@@ -85,6 +91,7 @@ fun Screen.AnimeMigrateTabContent(): TabContent {
     val navigator = LocalNavigator.currentOrThrow
     val model = rememberScreenModel { AnimeMigrateScreenModel() }
     val state by model.state.collectAsState()
+    val scope = rememberCoroutineScope()
     val extensions = remember { Injekt.get<AnimeExtensionManager>() }
     return TabContent(titleRes = AYMR.strings.label_migration_anime) { padding, _ ->
         val rows = state.sources
@@ -92,7 +99,15 @@ fun Screen.AnimeMigrateTabContent(): TabContent {
         when {
             error != null -> EmptyScreen(error, Modifier.padding(padding))
             rows == null -> LoadingScreen()
-            rows.isEmpty() -> EmptyScreen(MR.strings.source_empty_screen, Modifier.padding(padding))
+            rows.isEmpty() -> EmptyScreen(
+                KMR.strings.anime_migration_empty,
+                Modifier.padding(padding),
+                actions = persistentListOf(
+                    EmptyScreenAction(AYMR.strings.label_anime_library, Icons.Outlined.VideoLibrary) {
+                        scope.launch { HomeScreen.openTab(HomeScreen.Tab.AnimeLib()) }
+                    },
+                ),
+            )
             else -> LazyColumn(contentPadding = padding) {
                 item { ListGroupHeader(stringResource(MR.strings.migration_selection_prompt)) }
                 items(rows, key = { it.first.id }) { (source, count) ->

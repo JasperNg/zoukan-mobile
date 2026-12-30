@@ -1,9 +1,11 @@
 package eu.kanade.tachiyomi.anime.ui.browse
 
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.navigator.Navigator
 import eu.kanade.presentation.anime.setting.invalidLanguageCode
 import eu.kanade.tachiyomi.anime.ui.AnimeRoutes
 import eu.kanade.tachiyomi.anime.ui.category.AnimeCategoryScreen
+import eu.kanade.tachiyomi.anime.ui.detail.AnimeScreen
 import eu.kanade.tachiyomi.anime.ui.download.AnimeDownloadQueueScreen
 import eu.kanade.tachiyomi.anime.ui.setting.CustomButtonsScreen
 import eu.kanade.tachiyomi.anime.ui.setting.SettingsAnimeBrowseScreen
@@ -11,13 +13,34 @@ import eu.kanade.tachiyomi.anime.ui.setting.SettingsAnimeLibraryScreen
 import eu.kanade.tachiyomi.anime.ui.setting.SettingsPlayerScreen
 import eu.kanade.tachiyomi.anime.ui.stats.AnimeStatsScreen
 import io.kotest.matchers.shouldBe
+import io.mockk.mockk
+import io.mockk.verifySequence
 import org.junit.jupiter.api.Test
+import tachiyomi.anime.domain.anime.model.Anime
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
 
 internal class AnimeBrowseNavigationTest {
+    @Test
+    fun `source results expand details while queue and migration keep library defaults`() {
+        val navigator = mockk<Navigator>(relaxUnitFun = true)
+        val anime = Anime.create().copy(id = 42)
+        val detail = AnimeRoutes.animeDetailScreen
+        try {
+            AnimeRoutes.animeDetailScreen = { AnimeScreen(it) }
+            navigator.openAnime(anime, fromSource = true)
+            navigator.openAnime(anime)
+            verifySequence {
+                navigator.push(AnimeScreen(42, fromSource = true))
+                navigator.push(AnimeScreen(42))
+            }
+        } finally {
+            AnimeRoutes.animeDetailScreen = detail
+        }
+    }
+
     @Test
     fun `browse routes resolve independently of the detail screen and survive navigation state restoration`() {
         val detail = AnimeRoutes.animeDetailScreen

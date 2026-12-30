@@ -288,6 +288,7 @@
     <string name="missing_extensions_error">Could not check missing extensions. Try again from Browse.</string>
     <string name="missing_extensions_progress">%1$d of %2$d · %3$s</string>
     <string name="missing_extensions_failed">Could not install %1$s</string>
+    <string name="anime_migration_empty">There are no anime in your library to migrate.</string>
     <string name="anime_copy_signing_key">Copy signing key</string>
     <string name="backup_tracker_tokens">Tracker tokens</string>
     <string name="backup_simkl">Simkl</string>

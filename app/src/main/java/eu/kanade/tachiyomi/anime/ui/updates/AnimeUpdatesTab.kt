@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -15,6 +16,8 @@ import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
+import eu.kanade.presentation.anime.components.AnimeLoadRetrySnackbar
+import eu.kanade.presentation.anime.components.AnimeTabLoadError
 import eu.kanade.presentation.anime.components.animeLibraryRefreshing
 import eu.kanade.presentation.anime.updates.AnimeUpdatesScreen
 import eu.kanade.presentation.util.Tab
@@ -63,19 +66,30 @@ fun AnimeUpdatesContent(
         model.shown()
         onPauseOrDispose { }
     }
+    val host = rememberAnimeSnackbar(model)
+    val error = state.loadError
+    if (error != null && state.days.isEmpty()) {
+        AnimeTabLoadError(
+            message = error,
+            onRetry = model::retry,
+            modifier = modifier.testTag("anime.updates"),
+            title = if (showTopBar) stringResource(MR.strings.label_recent_updates) else null,
+            mediaSwitcher = mediaSwitcher,
+        )
+        return
+    }
+    AnimeLoadRetrySnackbar(error, host, model::retry)
     AnimeUpdatesScreen(
         mediaSwitcher = mediaSwitcher,
         state = state,
         modifier = modifier,
         showTopBar = showTopBar,
-        snackbarHost = rememberAnimeSnackbar(model),
+        snackbarHost = host,
         refreshing = animeLibraryRefreshing(),
         onRefresh = { AnimeLibraryUpdateJob.startNow(context) },
         onToggleGroup = model::toggleGroup,
         onOpen = { navigator.push(AnimeScreen(it)) },
-        onPlay = { animeId, episodeId ->
-            context.startActivity(AnimeRoutes.createPlayerIntent(context, animeId, episodeId))
-        },
+        onPlay = model::play,
         onSeen = model::toggleSeen,
         onBatch = model::applySelection,
         onDownload = model::download,

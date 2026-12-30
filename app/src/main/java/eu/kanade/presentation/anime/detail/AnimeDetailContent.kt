@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,6 +49,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import aniyomi.domain.anime.SeasonAnime
@@ -200,16 +203,21 @@ internal fun AnimeDetailContent(
                 )
             }
         }
+        val direction = LocalLayoutDirection.current
         PullRefresh(
             refreshing = state.refreshing,
             enabled = !state.refreshing && !selection.active,
             onRefresh = onRefresh,
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize().padding(
+                start = padding.calculateStartPadding(direction),
+                top = padding.calculateTopPadding(),
+                end = padding.calculateEndPadding(direction),
+            ),
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().testTag("anime.detail.list"),
                 state = list,
-                contentPadding = PaddingValues(bottom = if (details.next != null) 96.dp else 24.dp),
+                contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
             ) {
                 item(key = "info") {
                     AnimeDetailHeader(

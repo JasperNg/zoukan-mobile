@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.anime.ui.browse
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -47,7 +48,7 @@ fun Screen.AnimeFeedTabContent(): TabContent {
     val model = rememberScreenModel { AnimeFeedScreenModel() }
     val state by model.state.collectAsState()
     val navigator = LocalNavigator.currentOrThrow
-    var editing by rememberSaveable { mutableStateOf(false) }
+    var reordering by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<AnimeFeedScreenModel.Row?>(null) }
     return TabContent(
         titleRes = SYMR.strings.feed,
@@ -58,14 +59,15 @@ fun Screen.AnimeFeedTabContent(): TabContent {
                 onClick = model::chooseSource,
             ),
             AppBar.Action(
-                title = stringResource(if (editing) MR.strings.action_ok else KMR.strings.action_sort_feed),
-                icon = if (editing) Icons.Outlined.Done else Icons.Outlined.Reorder,
-                onClick = { editing = !editing },
-                enabled = editing || !state.rows.isNullOrEmpty(),
+                title = stringResource(if (reordering) MR.strings.action_ok else KMR.strings.action_sort_feed),
+                icon = if (reordering) Icons.Outlined.Done else Icons.Outlined.Reorder,
+                onClick = { reordering = !reordering },
+                enabled = reordering || !state.rows.isNullOrEmpty(),
             ),
             AppBar.OverflowAction(stringResource(MR.strings.action_webview_refresh), model::refresh),
         ),
     ) { padding, snackbar ->
+        BackHandler(enabled = reordering) { reordering = false }
         LaunchedEffect(model) { model.start() }
         val failure = stringResource(MR.strings.internal_error)
         LaunchedEffect(state.failed) {
@@ -90,7 +92,7 @@ fun Screen.AnimeFeedTabContent(): TabContent {
                 Modifier.padding(padding),
                 actions = persistentListOf(EmptyScreenAction(MR.strings.action_add, Icons.Outlined.Add, model::chooseSource)),
             )
-            editing -> ReorderableAnimeList(
+            reordering -> ReorderableAnimeList(
                 entries = rows,
                 padding = padding,
                 id = { it.feed.id },
@@ -115,7 +117,7 @@ fun Screen.AnimeFeedTabContent(): TabContent {
                         onOpen = {
                             navigator.push(BrowseAnimeSourceScreen(row.feed.source, row.listing.query, row.feed.savedSearch))
                         },
-                        onAnime = navigator::openAnime,
+                        onAnime = { navigator.openAnime(it, fromSource = true) },
                         onRetry = { model.reload(row) },
                         actions = {
                             IconButton(onClick = { removing = row }) {
