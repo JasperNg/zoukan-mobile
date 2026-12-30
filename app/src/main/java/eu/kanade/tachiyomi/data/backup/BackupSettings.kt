@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.backup
 
+import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
 import tachiyomi.core.common.preference.Preference
 
 internal val storageDirectoryKeys = setOf(
@@ -27,8 +28,15 @@ private val portableState = storageDirectoryKeys + listOf(
 internal fun isAppSetting(key: String) = if (Preference.isAppState(key)) {
     key in portableState
 } else {
-    key != "sync_privateSettings" && key != "privateSettings" && key != "sync_etag" && key != "ext_updates_count"
+    key != "sync_privateSettings" && key != "privateSettings" && key != "sync_etag" &&
+        key != "ext_updates_count" && key != "extension_repos"
 }
+
+private val sourceKeyPattern = Regex("source_-?[0-9]+")
+
+// Validation and restore must agree on which preference files an archive may address.
+internal fun BackupSourcePreferences.restorablePreferences() =
+    if (sourceKeyPattern.matches(sourceKey)) prefs.filterNot { Preference.isAppState(it.key) } else emptyList()
 
 // SyncYomi, WebDAV, connection services and extensions (e.g. Kavita's APIKEY) also
 // use unprefixed credentials. Keep their actual keys intact for older installations.

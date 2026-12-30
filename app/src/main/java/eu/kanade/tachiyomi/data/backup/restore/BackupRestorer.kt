@@ -74,7 +74,7 @@ class BackupRestorer(
         }
 
         // KMK -->
-        val extensionSummary = if (!isSync && options.installMissingExtensions) afterRestore(scope) else null
+        val extensionSummary = if (!isSync && selected.installMissingExtensions) afterRestore(scope) else null
         // KMK <--
         val time = System.currentTimeMillis() - startTime
 

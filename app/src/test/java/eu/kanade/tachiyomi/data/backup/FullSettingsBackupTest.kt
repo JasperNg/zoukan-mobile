@@ -37,8 +37,10 @@ import tachiyomi.core.common.preference.Preference
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.anime.domain.category.model.Category as AnimeCategory
+import tachiyomi.anime.domain.source.model.StubSource as AnimeStubSource
 import tachiyomi.anime.domain.source.service.SourceManager as AnimeSourceManager
 
 class FullSettingsBackupTest {
@@ -51,10 +53,12 @@ class FullSettingsBackupTest {
     private val mangaManager = mockk<SourceManager> {
         every { isInitialized } returns MutableStateFlow(true)
         every { getAll() } returns listOf(mangaSource)
+        every { getStubSources() } returns emptyList()
     }
     private val animeManager = mockk<AnimeSourceManager> {
         every { isInitialized } returns MutableStateFlow(true)
         every { getAll() } returns listOf(animeSource)
+        every { getStubSources() } returns emptyList()
     }
     private val creator = PreferenceBackupCreator(mangaManager, store, { animeManager }) { sources.getValue(it).getAll() }
     private val restorer = PreferenceRestorer(
@@ -101,6 +105,24 @@ class FullSettingsBackupTest {
 
     private suspend fun restore(backup: Backup, options: RestoreOptions = RestoreOptions()) {
         restorer.restore(backup, options) { scheduled++ }
+    }
+
+    @Test
+    fun `source settings alone include uninstalled manga and anime sources without exporting library rows`() = runTest {
+        every { mangaManager.getAll() } returns emptyList()
+        every { animeManager.getAll() } returns emptyList()
+        every { mangaManager.getStubSources() } returns listOf(StubSource(17, "en", "Books"))
+        every { animeManager.getStubSources() } returns listOf(AnimeStubSource(29, "en", "Shows"))
+        sources.forEach { (key, source) -> source.getString("quality").set(key) }
+        val options = BackupOptions(libraryEntries = false, savedSearchesFeeds = false, appSettings = false)
+        val archive = export(options)
+        archive.backupSourcePreferences.map { it.sourceKey }.toSet() shouldBe sources.keys
+        archive.backupSources.isEmpty() shouldBe true
+        archive.backupAnimeSources.isEmpty() shouldBe true
+        export(options.copy(sourceSettings = false)).backupSourcePreferences.isEmpty() shouldBe true
+        sources.values.forEach { it.changeAll() }
+        restore(archive, archive.availableOptions(RestoreScope.UNIFIED))
+        sources.forEach { (key, source) -> source.getString("quality").get() shouldBe key }
     }
 
     @Test

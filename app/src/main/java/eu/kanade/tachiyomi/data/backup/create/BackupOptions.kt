@@ -50,21 +50,17 @@ data class BackupOptions(
         libraryEntries || categories || appSettings || extensionStores || sourceSettings || savedSearchesFeeds ||
             customButtons || animeExtensions || trackerTokens
 
-    fun forScope(scope: BackupScope, automatic: Boolean = false) = when (scope) {
-        BackupScope.UNIFIED -> copy(trackerTokens = false, privateSettings = privateSettings && !automatic)
-        BackupScope.MANGA_ONLY -> copy(
-            appSettings = false,
-            sourceSettings = false,
-            privateSettings = false,
-            trackerTokens = trackerTokens && !automatic,
-            customButtons = false,
-            animeExtensions = false,
-        )
-        BackupScope.ANIME_ONLY -> copy(
-            appSettings = false,
-            sourceSettings = false,
-            privateSettings = false,
-            trackerTokens = trackerTokens && !automatic,
+    fun forScope(scope: BackupScope, automatic: Boolean = false): BackupOptions {
+        val unified = scope == BackupScope.UNIFIED
+        return copy(
+            // History records refer to items by URL and cannot create those items on a fresh device.
+            history = history && chapters && libraryEntries,
+            appSettings = unified && appSettings,
+            sourceSettings = unified && sourceSettings,
+            privateSettings = unified && privateSettings && (appSettings || sourceSettings) && !automatic,
+            trackerTokens = !unified && trackerTokens && !automatic,
+            customButtons = scope != BackupScope.MANGA_ONLY && customButtons,
+            animeExtensions = scope != BackupScope.MANGA_ONLY && animeExtensions,
         )
     }
 
@@ -147,9 +143,12 @@ data class BackupOptions(
 
         // The existing lists also drive sync settings. Scope-specific changes belong only on the backup screen.
         fun libraryOptions(scope: BackupScope): List<Entry> {
-            if (scope == BackupScope.MANGA_ONLY) return libraryOptions
             val both = scope == BackupScope.UNIFIED
             return libraryOptions.map {
+                if (it.getter == BackupOptions::history) {
+                    return@map it.copy(enabled = { options -> options.libraryEntries && options.chapters })
+                }
+                if (scope == BackupScope.MANGA_ONLY) return@map it
                 when (it.getter) {
                     BackupOptions::libraryEntries ->
                         it.copy(label = if (both) KMR.strings.backup_anime_and_manga else KMR.strings.backup_anime)

@@ -101,14 +101,16 @@ class BackupCodec(private val parser: ProtoBuf = ProtoBuf) {
         val (stores, legacyExtensions) = tag106.partition {
             fields.isLegacy == false || parser.decodeFromByteArray<StoreHeader>(it).signingKey != null
         }
-        val hasManga = fields.manga.isNotEmpty()
+        // Searches also contribute source rows when there are no manga entries. In a
+        // unified file those rows disambiguate 600/610 from Anikku's anime-only layout.
+        val hasManga = fields.manga.isNotEmpty() || fields.sources.isNotEmpty()
         val hasAnime = if (legacy) {
             fields.legacyAnime.isNotEmpty() || fields.legacySources.isNotEmpty()
         } else {
             fields.anime.isNotEmpty() || fields.animeSources.isNotEmpty()
         }
         val anikku = !hasManga && hasAnime && fields.animeSearches.isEmpty() && fields.animeFeeds.isEmpty()
-        val mangaSearches = manga && (!anime || !anikku) && (hasManga || fields.sources.isNotEmpty())
+        val mangaSearches = manga && hasManga
         return Backup(
             backupManga = fields.manga.decodeIf(manga),
             backupCategories = fields.categories.decodeIf(manga),

@@ -30,6 +30,7 @@ internal class BackupMerger(
                 options,
                 backup.backupCategories,
                 backup.backupSources,
+                backup.backupManga.asSequence().map { it.source },
                 backup.backupExtensionStores,
                 backup.backupSavedSearches.map(EXHMigrations::migrateBackupSavedSearch),
                 backup.backupFeeds.map(EXHMigrations::migrateBackupFeed),
@@ -42,6 +43,7 @@ internal class BackupMerger(
                 options,
                 backup.backupAnimeCategories,
                 backup.backupAnimeSources,
+                backup.backupAnime.asSequence().map { it.source },
                 backup.backupAnimeExtensionStores,
                 backup.backupAnimeSavedSearches,
                 backup.backupAnimeFeeds,
@@ -57,6 +59,7 @@ internal class BackupMerger(
         options: RestoreOptions,
         categories: List<BackupCategory>,
         sources: List<BackupSource>,
+        librarySources: Sequence<Long>,
         stores: List<BackupExtensionStore>,
         searches: List<BackupSavedSearch>,
         feeds: List<BackupFeed>,
@@ -64,9 +67,17 @@ internal class BackupMerger(
     ) {
         currentCoroutineContext().ensureActive()
         val categoryIds = transaction {
-            if (options.libraryEntries || options.savedSearchesFeeds) {
+            val selectedSources = buildSet {
+                if (options.libraryEntries) addAll(librarySources)
+                if (options.savedSearchesFeeds) {
+                    searches.mapTo(this) { it.source }
+                    feeds.mapTo(this) { it.source }
+                }
+            }
+            if (selectedSources.isNotEmpty()) {
                 val known = sources().toMutableSet()
-                sources.filter { it.name.isNotBlank() && known.add(it.sourceId) }.forEach(::insertSource)
+                sources.filter { it.sourceId in selectedSources && it.name.isNotBlank() && known.add(it.sourceId) }
+                    .forEach(::insertSource)
             }
             if (options.extensionStores && stores.isNotEmpty()) {
                 val urls = stores().mapTo(mutableSetOf()) { it.repositoryUrl }

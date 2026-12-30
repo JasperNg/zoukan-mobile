@@ -65,6 +65,9 @@ class PreferenceBackupCreator(
             val keys = buildSet {
                 addAll(mangaSourceKeys())
                 anime?.getAll()?.filterIsInstance<ConfigurableAnimeSource>()?.forEach { add(it.preferenceKey()) }
+                // A settings-only export has no library source rows to consult.
+                sourceManager.getStubSources().forEach { add(preferencesKey(it.id)) }
+                anime?.getStubSources()?.forEach { add(preferencesKey(it.id)) }
                 backup.backupSources.forEach { add(preferencesKey(it.sourceId)) }
                 backup.backupAnimeSources.forEach { add(preferencesKey(it.sourceId)) }
             }

@@ -83,7 +83,14 @@ private fun BackupSourcePreferences.trackerAuth(): BackupSourcePreferences? {
 internal fun Backup.scopedPreferences(scope: RestoreScope): Backup = when (scope) {
     RestoreScope.UNIFIED -> this
     else -> copy(
-        backupPreferences = backupPreferences.normalizeTrackers(scope),
+        // A logout can leave only empty credentials or expiry flags. Neither represents a login.
+        backupPreferences = backupPreferences.normalizeTrackers(scope).filterNot {
+            it.value is StringPreferenceValue && it.value.value.isBlank()
+        }.takeIf { settings ->
+            settings.any { (key, value) ->
+                value is StringPreferenceValue && ("track_token_" in key || "pref_mangasync_password_" in key)
+            }
+        }.orEmpty(),
         backupSourcePreferences = if (scope == RestoreScope.MANGA_ONLY) {
             backupSourcePreferences.mapNotNull { it.trackerAuth() }
         } else {

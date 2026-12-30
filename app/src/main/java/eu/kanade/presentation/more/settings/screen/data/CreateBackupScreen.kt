@@ -146,7 +146,7 @@ class CreateBackupScreen(private val scope: BackupScope = BackupScope.UNIFIED) :
         options.forEach { option ->
             LabeledCheckbox(
                 label = stringResource(option.label),
-                checked = option.getter(state.options),
+                checked = option.enabled(state.options) && option.getter(state.options),
                 onCheckedChange = {
                     model.toggle(option.setter, it)
                 },

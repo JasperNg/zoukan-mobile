@@ -56,6 +56,25 @@ class TrackerCredentialsTest {
     )
 
     @Test
+    fun `a scoped login cannot clear another account using empty logout credentials`() = runTest {
+        val incoming = Backup(
+            backupPreferences = listOf(
+                string("track_token_1"),
+                string("pref_mangasync_username_2", ""),
+                string("pref_mangasync_password_2", ""),
+            ),
+        )
+        for (scope in listOf(RestoreScope.MANGA_ONLY, RestoreScope.ANIME_ONLY)) {
+            val app = BackupTestStore()
+            val local = app.getString("__PRIVATE_pref_mangasync_password_2")
+            local.set("local")
+            restorer(app, emptyMap()).restore(incoming, RestoreOptions(trackerTokens = true), scope)
+            app.getString("__PRIVATE_track_token_1").get() shouldBe "incoming"
+            local.get() shouldBe "local"
+        }
+    }
+
+    @Test
     fun `scoped create and restore gate only owned tracker fields and validate token only archives`() = runTest {
         val app = BackupTestStore()
         val credentials = ((1..9) + 60 + 101).associateWith(::account)

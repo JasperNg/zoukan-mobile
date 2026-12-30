@@ -121,13 +121,16 @@ class RestoreBackupScreen(
                                 )
                             }
                             // KMK -->
-                            LabeledCheckbox(
-                                label = stringResource(KMR.strings.restore_install_missing_extensions),
-                                checked = state.options.installMissingExtensions,
-                                onCheckedChange = { checked ->
-                                    model.toggle({ options, value -> options.copy(installMissingExtensions = value) }, checked)
-                                },
-                            )
+                            if (state.available.canInstallExtensions()) {
+                                LabeledCheckbox(
+                                    label = stringResource(KMR.strings.restore_install_missing_extensions),
+                                    checked = state.options.installMissingExtensions,
+                                    enabled = state.options.canInstallExtensions(),
+                                    onCheckedChange = { checked ->
+                                        model.toggle({ options, value -> options.copy(installMissingExtensions = value) }, checked)
+                                    },
+                                )
+                            }
                             // KMK <--
                             RestoreOptions.options.filter { it.getter(state.available) }.forEach { option ->
                                 LabeledCheckbox(
@@ -228,7 +231,7 @@ private class RestoreBackupScreenModel(
     fun toggle(setter: (RestoreOptions, Boolean) -> RestoreOptions, enabled: Boolean) {
         mutableState.update {
             it.copy(
-                options = setter(it.options, enabled),
+                options = setter(it.options, enabled).forScope(scope),
             )
         }
     }

@@ -19,6 +19,7 @@ import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.withPrivateDiscordAccounts
 import eu.kanade.tachiyomi.data.backup.normalizeTrackers
+import eu.kanade.tachiyomi.data.backup.restorablePreferences
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
 import eu.kanade.tachiyomi.data.backup.restore.RestoreScope
 import eu.kanade.tachiyomi.data.backup.scopedPreferences
@@ -32,7 +33,6 @@ import eu.kanade.tachiyomi.source.sourcePreferences
 import exh.EXHMigrations
 import exh.log.xLogE
 import tachiyomi.core.common.preference.AndroidPreferenceStore
-import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.download.service.DownloadPreferences
@@ -119,13 +119,12 @@ class PreferenceRestorer(
     }
 
     fun restoreSource(preferences: List<BackupSourcePreferences>) {
-        preferences.forEach { (key, prefs) ->
-            // Never let an archive redirect source settings into the default or another private store.
-            if (sourceKey.matches(key)) {
-                val id = trackerSources[key]
-                val write = { restorePreferences(prefs.filterNot { Preference.isAppState(it.key) }, sourceStore(key)) }
-                if (id == null) write() else restoreAuth(id, write)
-            }
+        preferences.forEach { group ->
+            val prefs = group.restorablePreferences()
+            if (prefs.isEmpty()) return@forEach
+            val id = trackerSources[group.sourceKey]
+            val write = { restorePreferences(prefs, sourceStore(group.sourceKey)) }
+            if (id == null) write() else restoreAuth(id, write)
         }
     }
 
@@ -149,7 +148,6 @@ class PreferenceRestorer(
     }
 }
 
-private val sourceKey = Regex("source_-?[0-9]+")
 private val mangaCategoryKeys = LibraryPreferences.categoryPreferenceKeys + DownloadPreferences.categoryPreferenceKeys +
     "discord_rpc_incognito_categories"
 private val animeCategoryKeys = (AnimeLibraryPreferences.categoryPreferenceKeys + AnimeDownloadPreferences.categoryPreferenceKeys)

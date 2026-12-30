@@ -37,10 +37,15 @@ data class RestoreOptions(
         trackerTokens,
     )
 
-    fun forScope(scope: RestoreScope) = when (scope) {
-        RestoreScope.UNIFIED -> copy(trackerTokens = false)
-        RestoreScope.MANGA_ONLY, RestoreScope.ANIME_ONLY -> copy(appSettings = false, sourceSettings = false)
-    }
+    fun canInstallExtensions() = libraryEntries || extensionStores
+
+    fun forScope(scope: RestoreScope) = copy(
+        trackerTokens = scope != RestoreScope.UNIFIED && trackerTokens,
+        appSettings = scope == RestoreScope.UNIFIED && appSettings,
+        sourceSettings = scope == RestoreScope.UNIFIED && sourceSettings,
+        customButtons = scope != RestoreScope.MANGA_ONLY && customButtons,
+        installMissingExtensions = canInstallExtensions() && installMissingExtensions,
+    )
 
     fun canRestore() =
         libraryEntries ||

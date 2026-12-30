@@ -407,6 +407,36 @@ class BackupMergeTest {
     }
 
     @Test
+    fun `only selected sections restore their source names and Lua buttons`() = runTest {
+        val names = listOf(BackupSource("Library", 7), BackupSource("Search", 8), BackupSource("Feed", 9))
+        val button = BackupCustomButtons("Skip", true, 0, "click()", "hold()", "start()")
+        val archive = Backup(
+            backupManga = listOf(BackupManga(7, "/book")),
+            backupAnime = listOf(BackupAnime(7, "/show")),
+            backupSources = names,
+            backupAnimeSources = names,
+            backupSavedSearches = listOf(mangaSearch.copy(source = 8)),
+            backupAnimeSavedSearches = listOf(animeSearch.copy(source = 8)),
+            backupFeeds = listOf(BackupFeed(9)),
+            backupAnimeFeeds = listOf(BackupFeed(9)),
+            backupCustomButton = listOf(button),
+        )
+        val bytes = codec.encode(archive, BackupScope.UNIFIED)
+        restore(bytes, RestoreScope.MANGA_ONLY, RestoreOptions(libraryEntries = false))
+        manga.sourceNames.keys shouldBe setOf(8L, 9L)
+        manga.rows.isEmpty() shouldBe true
+        restore(bytes, RestoreScope.ANIME_ONLY, RestoreOptions(savedSearchesFeeds = false, customButtons = false))
+        anime.sourceNames.keys shouldBe setOf(7L)
+        anime.playerButtons.isEmpty() shouldBe true
+        anime.savedSearches.isEmpty() shouldBe true
+        anime.feedRows.isEmpty() shouldBe true
+        restore(bytes, options = RestoreOptions(libraryEntries = false, savedSearchesFeeds = false))
+        anime.playerButtons.single() shouldBe button
+        anime.sourceNames.keys shouldBe setOf(7L)
+        manga.sourceNames.keys shouldBe setOf(8L, 9L)
+    }
+
+    @Test
     fun `deselected sections and existing stores stay unchanged`() = runTest {
         seed()
         val old = store("Manga").copy(name = "My name", signingKey = "keep")

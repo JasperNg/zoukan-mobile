@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.backup
 import eu.kanade.tachiyomi.data.backup.create.BackupScope
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupAnime
+import eu.kanade.tachiyomi.data.backup.models.BackupAnimeTracking
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupCustomButtons
 import eu.kanade.tachiyomi.data.backup.models.BackupEpisode
@@ -15,6 +16,8 @@ import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSavedSearch
 import eu.kanade.tachiyomi.data.backup.models.BackupSource
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
+import eu.kanade.tachiyomi.data.backup.models.BackupTracking
+import eu.kanade.tachiyomi.data.backup.models.BooleanPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.LegacyBackup
 import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.metadata.BackupSearchMetadata
@@ -30,6 +33,7 @@ import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.protobuf.ProtoNumber
 import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.Preference
 
 class BackupCodecTest {
     private val codec = BackupCodec()
@@ -55,6 +59,105 @@ class BackupCodecTest {
         backupAnimeSavedSearches = listOf(animeSearch),
         backupAnimeFeeds = listOf(BackupFeed(2, savedSearch = animeSearch)),
     )
+
+    @Test
+    fun `each isolated section enables exactly its matching restore bit in the supported scopes`() {
+        val shared = BackupPreference("theme", StringPreferenceValue("dark"))
+        val login = shared.copy(key = "track_token_1")
+        val cases = listOf(
+            Backup(backupManga = sample.backupManga) to listOf(0, 0, null),
+            Backup(backupAnime = sample.backupAnime) to listOf(0, null, 0),
+            Backup(backupCategories = sample.backupCategories) to listOf(1, 1, null),
+            Backup(backupAnimeCategories = sample.backupAnimeCategories) to listOf(1, null, 1),
+            Backup(backupPreferences = listOf(shared)) to listOf(2, null, null),
+            Backup(backupExtensionStores = sample.backupExtensionStores) to listOf(3, 3, null),
+            Backup(backupAnimeExtensionStores = sample.backupAnimeExtensionStores) to listOf(3, null, 3),
+            Backup(backupSourcePreferences = listOf(BackupSourcePreferences("source_1", listOf(shared)))) to listOf(4, null, null),
+            Backup(backupSources = sample.backupSources, backupSavedSearches = listOf(mangaSearch)) to listOf(5, 5, null),
+            Backup(backupSources = sample.backupSources, backupFeeds = sample.backupFeeds) to listOf(5, 5, null),
+            Backup(backupAnimeSavedSearches = listOf(animeSearch)) to listOf(5, null, 5),
+            Backup(backupAnimeFeeds = sample.backupAnimeFeeds) to listOf(5, null, 5),
+            Backup(backupCustomButton = sample.backupCustomButton) to listOf(6, null, 6),
+            Backup(backupExtensions = sample.backupExtensions) to listOf(null, null, null),
+            Backup(backupPreferences = listOf(login)) to listOf(2, 8, 8),
+        )
+        val scopes = listOf(RestoreScope.UNIFIED, RestoreScope.MANGA_ONLY, RestoreScope.ANIME_ONLY)
+        for ((data, expected) in cases) {
+            val bytes = codec.encode(data, BackupScope.UNIFIED)
+            for ((scope, bit) in scopes.zip(expected)) {
+                val available = codec.decode(bytes, scope).availableOptions(scope)
+                val bits = available.asBooleanArray()
+                bits.indices.filter { bits[it] } shouldBe listOfNotNull(bit)
+                available.canRestore() shouldBe (bit != null)
+                available.canInstallExtensions() shouldBe (bit == 0 || bit == 3)
+            }
+        }
+    }
+
+    @Test
+    fun `unified manga searches without manga entries never become anime searches`() {
+        val data = sample.copy(backupManga = emptyList(), backupAnimeSavedSearches = emptyList(), backupAnimeFeeds = emptyList())
+        for (legacy in listOf(true, false)) {
+            val bytes = codec.encode(data, BackupScope.UNIFIED, legacy)
+            for (scope in RestoreScope.entries) {
+                val restored = codec.decode(bytes, scope)
+                val manga = scope != RestoreScope.ANIME_ONLY
+                restored.backupSavedSearches shouldBe if (manga) data.backupSavedSearches else emptyList()
+                restored.backupFeeds shouldBe if (manga) data.backupFeeds else emptyList()
+                restored.backupAnimeSavedSearches.isEmpty() shouldBe true
+                restored.backupAnimeFeeds.isEmpty() shouldBe true
+                restored.availableOptions(scope).savedSearchesFeeds shouldBe manga
+            }
+        }
+    }
+
+    @Test
+    fun `validator excludes unusable settings logged out trackers and export only packages`() {
+        val state = BackupPreference(Preference.appStateKey("temporary"), BooleanPreferenceValue(true))
+        val token = BackupPreference("track_token_1", StringPreferenceValue("secret"))
+        val ignored = Backup(
+            backupPreferences = listOf(state, state.copy(key = "track_token_1"), state.copy(key = "extension_repos")),
+            backupSourcePreferences = listOf(
+                BackupSourcePreferences("invalid", listOf(token)),
+                BackupSourcePreferences("source_1", listOf(state)),
+            ),
+            backupExtensions = sample.backupExtensions,
+        )
+        val loggedOut = Backup(
+            backupPreferences = listOf(
+                token.copy(value = StringPreferenceValue("")),
+                state.copy(key = "pref_tracker_auth_expired_1"),
+            ),
+        )
+        for (scope in RestoreScope.entries) {
+            val bytes = codec.encode(ignored, BackupScope.UNIFIED)
+            codec.decode(bytes, scope).availableOptions(scope).canRestore() shouldBe false
+            if (scope != RestoreScope.UNIFIED) {
+                val logout = codec.encode(loggedOut, BackupScope.UNIFIED)
+                codec.decode(logout, scope).availableOptions(scope).canRestore() shouldBe false
+            }
+        }
+        val valid = ignored.copy(
+            backupPreferences = listOf(token),
+            backupSourcePreferences = listOf(BackupSourcePreferences("source_1", listOf(token))),
+        ).availableOptions(RestoreScope.UNIFIED)
+        valid.sourceSettings shouldBe true
+        valid.appSettings shouldBe true
+        valid.trackerTokens shouldBe false
+        valid.canInstallExtensions() shouldBe false
+    }
+
+    @Test
+    fun `tracker warnings include both libraries once and respect the decoded scope`() {
+        val data = Backup(
+            backupManga = listOf(BackupManga(1, "/m", tracking = listOf(BackupTracking(1, 1), BackupTracking(60, 2)))),
+            backupAnime = listOf(BackupAnime(2, "/a", tracking = listOf(BackupAnimeTracking(1), BackupAnimeTracking(101)))),
+        )
+        val bytes = codec.encode(data, BackupScope.UNIFIED)
+        codec.decode(bytes).trackerIds() shouldBe setOf(1L, 60L, 101L)
+        codec.decode(bytes, RestoreScope.MANGA_ONLY).trackerIds() shouldBe setOf(1L, 60L)
+        codec.decode(bytes, RestoreScope.ANIME_ONLY).trackerIds() shouldBe setOf(1L, 101L)
+    }
 
     @Test
     fun `Komikku export has no modern marker or anime fields`() {
