@@ -1322,12 +1322,7 @@ class ReaderActivity : BaseActivity() {
         fullscreen: Boolean,
         drawUnderCutout: Boolean,
     ) {
-        val insets = when {
-            !fullscreen -> windowInsets?.getInsets(WindowInsetsCompat.Type.systemBars())
-            !drawUnderCutout -> windowInsets?.getInsets(WindowInsetsCompat.Type.displayCutout())
-            else -> null
-        }
-            ?: Insets.NONE
+        val insets = windowInsets?.getInsets(readerInsetTypes(fullscreen, drawUnderCutout)) ?: Insets.NONE
 
         setPadding(insets.left, insets.top, insets.right, insets.bottom)
     }
@@ -1588,4 +1583,10 @@ class ReaderActivity : BaseActivity() {
         )
     }
     // KMK <--
+}
+
+internal fun readerInsetTypes(fullscreen: Boolean, drawUnderCutout: Boolean): Int = when {
+    !fullscreen -> WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+    !drawUnderCutout -> WindowInsetsCompat.Type.displayCutout()
+    else -> 0
 }

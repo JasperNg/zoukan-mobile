@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -124,6 +125,17 @@ internal fun AnimeListingChips(
     }
 }
 
+internal data class AnimeBrowseCells(val requested: Int) : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        // The grid has already subtracted content padding. AnimeEntry adds 4 dp on each side of the cover.
+        val minimum = 96.dp.roundToPx() + 2 * 4.dp.roundToPx()
+        val capacity = ((availableSize + spacing) / (minimum + spacing)).coerceAtLeast(1)
+        return with(GridCells.Fixed(minOf(requested, capacity))) {
+            calculateCrossAxisCellSizes(availableSize, spacing)
+        }
+    }
+}
+
 @Composable
 internal fun AnimeResultsGrid(
     state: BrowseAnimeSourceScreenModel.State,
@@ -167,7 +179,7 @@ internal fun AnimeResultsGrid(
     LazyVerticalGrid(
         columns = when {
             list -> GridCells.Fixed(1)
-            columns > 0 -> GridCells.Fixed(columns)
+            columns > 0 -> AnimeBrowseCells(columns)
             else -> GridCells.Adaptive(128.dp)
         },
         state = scroll,

@@ -2,6 +2,7 @@ package eu.kanade.presentation.anime.history
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -96,12 +97,15 @@ internal fun AnimeHistoryScreen(
         snackbarHost = { SnackbarHost(snackbarHost) },
     ) { padding ->
         when {
-            state.loading -> LoadingScreen()
-            state.days.isEmpty() -> AnimeEmpty(
-                stringResource(
-                    if (state.query.isNullOrBlank()) AYMR.strings.information_no_recent_anime else MR.strings.no_results_found,
-                ),
-            )
+            state.loading -> Box(Modifier.fillMaxSize().padding(padding)) { LoadingScreen() }
+            state.days.isEmpty() -> Box(Modifier.fillMaxSize().padding(padding)) {
+                val message = if (state.query.isNullOrBlank()) {
+                    AYMR.strings.information_no_recent_anime
+                } else {
+                    MR.strings.no_results_found
+                }
+                AnimeEmpty(stringResource(message))
+            }
             else -> LazyColumn(modifier = Modifier.fillMaxSize().testTag("anime.history.list"), contentPadding = padding) {
                 if (!showTopBar) {
                     item {

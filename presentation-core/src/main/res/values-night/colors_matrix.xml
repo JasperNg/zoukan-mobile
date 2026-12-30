@@ -10,15 +10,15 @@
 -->
 <resources>
     <color name="matrix_primary">#00FF00</color>
-    <color name="matrix_onPrimary">#FAFAFA</color>
+    <color name="matrix_onPrimary">#000000</color>
     <color name="matrix_primaryContainer">#00FF00</color>
     <color name="matrix_onPrimaryContainer">#FAFAFA</color>
     <color name="matrix_secondary">#00FF00</color>
-    <color name="matrix_onSecondary">#FAFAFA</color>
+    <color name="matrix_onSecondary">#000000</color>
     <color name="matrix_secondaryContainer">#00FF00</color>
     <color name="matrix_onSecondaryContainer">#FAFAFA</color>
     <color name="matrix_tertiary">#FFFFFF</color>
-    <color name="matrix_onTertiary">#00FF00</color>
+    <color name="matrix_onTertiary">#006B00</color>
     <color name="matrix_tertiaryContainer">#FFFFFF</color>
     <color name="matrix_onTertiaryContainer">#00FF00</color>
     <color name="matrix_background">#111111</color>

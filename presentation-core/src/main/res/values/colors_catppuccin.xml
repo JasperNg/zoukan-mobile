@@ -14,21 +14,21 @@
 -->
 <resources>
     <color name="catppuccin_primary">#8839EF</color>
-    <color name="catppuccin_onPrimary">#DCE0E8</color>
+    <color name="catppuccin_onPrimary">#EFF1F5</color>
     <color name="catppuccin_primaryContainer">#8839EF</color>
     <color name="catppuccin_onPrimaryContainer">#DCE0E8</color>
     <color name="catppuccin_secondary">#8839EF</color>
-    <color name="catppuccin_onSecondary">#DCE0E8</color>
+    <color name="catppuccin_onSecondary">#EFF1F5</color>
     <color name="catppuccin_secondaryContainer">#CDD0DA</color>
     <color name="catppuccin_onSecondaryContainer">#8839EF</color>
     <color name="catppuccin_tertiary">#8839EF</color>
-    <color name="catppuccin_onTertiary">#DCE0E8</color>
+    <color name="catppuccin_onTertiary">#EFF1F5</color>
     <color name="catppuccin_tertiaryContainer">#EFF1F5</color>
     <color name="catppuccin_onTertiaryContainer">#CDD6F4</color>
     <color name="catppuccin_error">#D20F39</color>
     <color name="catppuccin_onError">#DCE0E8</color>
     <color name="catppuccin_errorContainer">#FF68001C</color>
-    <color name="catppuccin_onErrorContainer">#D61C41</color>
+    <color name="catppuccin_onErrorContainer">#EFF1F5</color>
     <color name="catppuccin_background">#E6E9EF</color>
     <color name="catppuccin_onBackground">#4C4F69</color>
     <color name="catppuccin_surface">#E6E9EF</color>

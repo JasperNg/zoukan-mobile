@@ -42,6 +42,20 @@ class PlayerPreferences(
     fun rememberPlayerVolume() = preferenceStore.getBoolean("pref_remember_volume", false)
     fun playerVolumeValue() = preferenceStore.getFloat("player_volume_value", -1.0F)
 
+    internal fun volumeToRestore(bounds: IntRange): Int? {
+        if (!rememberPlayerVolume().get() || bounds.isEmpty()) return null
+        val saved = playerVolumeValue().get()
+        // A negative value means the player has never saved a volume.
+        if (!saved.isFinite() || saved < 0f) return null
+        return saved.toInt().coerceIn(bounds)
+    }
+
+    internal fun savePlayerVolume(volume: Int, bounds: IntRange) {
+        if (rememberPlayerVolume().get() && !bounds.isEmpty()) {
+            playerVolumeValue().set(volume.coerceIn(bounds).toFloat())
+        }
+    }
+
     // Hoster
 
     fun showFailedHosters() = preferenceStore.getBoolean("pref_show_failed_hosters", false)
