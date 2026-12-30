@@ -7,8 +7,10 @@ import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import eu.kanade.tachiyomi.network.interceptor.isAndroidChrome
 import exh.log.EHLogLevel
+import kotlinx.coroutines.Job
 import logcat.LogPriority
 import okhttp3.Cache
+import okhttp3.Dns
 import okhttp3.Headers
 import okhttp3.OkHttpClient
 import okhttp3.Response
@@ -17,6 +19,7 @@ import okio.IOException
 import tachiyomi.core.common.util.system.logcat
 import java.io.File
 import java.io.RandomAccessFile
+import java.net.Proxy
 import java.util.concurrent.TimeUnit
 import kotlin.math.pow
 import kotlin.random.Random
@@ -27,6 +30,37 @@ import kotlin.random.Random
 ) {
 
     /* SY --> */ open /* SY <-- */val cookieJar = AndroidCookieJar()
+
+    val dns: Dns by lazy {
+        // Isolate DoH from app cookies, interceptors and dispatcher limits. Providers supply bootstrap IPs.
+        DynamicDohDns(preferences, OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build())
+    }
+
+    fun isDohEnabled(): Boolean = preferences.dohProvider.get() != -1
+
+    private var mediaProxy: DohHttpProxy? = null
+    private val mediaOwners = mutableSetOf<Job>()
+
+    /** Keep a stable port across seeks and segment requests until the last native consumer finishes. */
+    @JvmOverloads
+    @Synchronized
+    fun proxyUrlFor(targetUrl: String, owner: Job? = null): String? {
+        if (!isDohEnabled() || !needsMediaProxy(targetUrl)) return null
+        val proxy = mediaProxy ?: DohHttpProxy(dns).also { mediaProxy = it }
+        if (owner != null && mediaOwners.add(owner)) {
+            owner.invokeOnCompletion { releaseMediaProxy(owner) }
+        }
+        return proxy.url
+    }
+
+    @Synchronized
+    private fun releaseMediaProxy(owner: Job) {
+        mediaOwners.remove(owner)
+        if (mediaOwners.isEmpty()) {
+            mediaProxy?.close()
+            mediaProxy = null
+        }
+    }
 
     /**
      * Timeout in unit of seconds.
@@ -74,20 +108,7 @@ import kotlin.random.Random
             builder.addNetworkInterceptor(httpLoggingInterceptor)
         }
 
-        when (preferences.dohProvider.get()) {
-            PREF_DOH_CLOUDFLARE -> builder.dohCloudflare()
-            PREF_DOH_ADGUARD -> builder.dohAdGuard()
-            PREF_DOH_QUAD9 -> builder.dohQuad9()
-            PREF_DOH_ALIDNS -> builder.dohAliDNS()
-            PREF_DOH_DNSPOD -> builder.dohDNSPod()
-            PREF_DOH_360 -> builder.doh360()
-            PREF_DOH_QUAD101 -> builder.dohQuad101()
-            PREF_DOH_MULLVAD -> builder.dohMullvad()
-            PREF_DOH_CONTROLD -> builder.dohControlD()
-            PREF_DOH_NJALLA -> builder.dohNajalla()
-            PREF_DOH_SHECAN -> builder.dohShecan()
-            else -> builder
-        }
+        builder.dns(dns)
     }
 
     /* SY --> */ open /* SY <-- */ val client /* KMK --> */ by lazy /* KMK <-- */ {

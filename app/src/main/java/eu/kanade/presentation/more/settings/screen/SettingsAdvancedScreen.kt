@@ -298,10 +298,6 @@ object SettingsAdvancedScreen : SearchableSettings {
                         PREF_DOH_SHECAN to "Shecan",
                     ),
                     title = stringResource(MR.strings.pref_dns_over_https),
-                    onValueChanged = {
-                        context.toast(MR.strings.requires_app_restart)
-                        true
-                    },
                 ),
                 Preference.PreferenceItem.EditTextPreference(
                     preference = userAgentPref,
