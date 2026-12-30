@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Build
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.util.system.isFossBuildType
-import eu.kanade.tachiyomi.util.system.isPreviewBuildType
 import eu.kanade.tachiyomi.util.system.updaterEnabled
 import exh.source.ExhPreferences
 import tachiyomi.core.common.util.lang.withIOContext
@@ -24,6 +23,18 @@ class AppUpdateChecker(
 
     // KMK -->
     private val exhPreferences by lazy { Injekt.get<ExhPreferences>() }
+
+    // Zoukan publishes both stable and prerelease versions as v-prefixed tags in the same repository.
+    internal fun releaseArguments(forceCheck: Boolean = false) = GetApplicationRelease.Arguments(
+        isFoss = isFossBuildType,
+        isPreview = false,
+        commitCount = BuildConfig.COMMIT_COUNT.toInt(),
+        versionName = BuildConfig.VERSION_NAME,
+        repository = getGithubRepo(peekIntoPreview),
+        forceCheck = forceCheck,
+        peek = peekIntoPreview,
+        includePrereleases = true,
+    )
     // KMK <--
 
     suspend fun checkForUpdate(
@@ -36,22 +47,8 @@ class AppUpdateChecker(
         if (!updaterEnabled) return GetApplicationRelease.Result.NoNewUpdate
 
         return withIOContext {
-            val result = getApplicationRelease.await(
-                GetApplicationRelease.Arguments(
-                    isFoss = isFossBuildType,
-                    isPreview = isPreviewBuildType || peekIntoPreview,
-                    commitCount = BuildConfig.COMMIT_COUNT.toInt(),
-                    versionName = BuildConfig.VERSION_NAME,
-                    repository = getGithubRepo(peekIntoPreview),
-                    forceCheck = forceCheck,
-                    // KMK -->
-                    // "What's coming" lists all upcoming changes, real updates go one version at a time
-                    peek = peekIntoPreview,
-                    // KMK <--
-                ),
-            )
-
             // KMK -->
+            val result = getApplicationRelease.await(releaseArguments(forceCheck))
             if (!peekIntoPreview) {
                 // KMK <--
                 when (result) {
@@ -88,36 +85,18 @@ class AppUpdateChecker(
         if (!updaterEnabled) return GetApplicationRelease.Result.NoNewUpdate
 
         return withIOContext {
-            getApplicationRelease.awaitReleaseNotes(
-                GetApplicationRelease.Arguments(
-                    isFoss = isFossBuildType,
-                    isPreview = isPreviewBuildType || peekIntoPreview,
-                    commitCount = BuildConfig.COMMIT_COUNT.toInt(),
-                    versionName = BuildConfig.VERSION_NAME,
-                    repository = getGithubRepo(peekIntoPreview),
-                ),
-            )
+            getApplicationRelease.awaitReleaseNotes(releaseArguments())
         }
     }
     // KMK <--
 }
 
-val GITHUB_REPO: String by lazy { getGithubRepo() }
+// KMK -->
+const val GITHUB_REPO = "JasperNg/zoukan-mobile"
 
-fun getGithubRepo(peekIntoPreview: Boolean = false): String =
-    if (isPreviewBuildType || peekIntoPreview) {
-        "komikku-app/komikku-preview"
-    } else {
-        "komikku-app/komikku"
-    }
+@Suppress("UNUSED_PARAMETER")
+fun getGithubRepo(peekIntoPreview: Boolean = false): String = GITHUB_REPO
 
-val RELEASE_TAG: String by lazy { getReleaseTag() }
-
-fun getReleaseTag(peekIntoPreview: Boolean = false): String =
-    if (isPreviewBuildType || peekIntoPreview) {
-        "r${BuildConfig.COMMIT_COUNT}"
-    } else {
-        "v${BuildConfig.VERSION_NAME}"
-    }
-
+val RELEASE_TAG = "v${BuildConfig.VERSION_NAME}"
 val RELEASE_URL = "https://github.com/$GITHUB_REPO/releases/tag/$RELEASE_TAG"
+// KMK <--

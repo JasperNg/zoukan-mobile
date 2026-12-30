@@ -395,15 +395,69 @@ class GetApplicationReleaseTest {
 
     @Test
     fun `When parsing versions expect prefixes and debug suffix ignored`() {
-        parseReleaseVersion(isPreview = false, versionTag = "v1.14.2") shouldBe listOf(1, 14, 2)
-        parseReleaseVersion(isPreview = false, versionTag = "1.14.2-1234") shouldBe listOf(1, 14, 2)
-        parseReleaseVersion(isPreview = true, versionTag = "r1234") shouldBe listOf(1234)
+        parseReleaseVersion(isPreview = false, versionTag = "v1.14.2") shouldBe ReleaseVersion(listOf(1, 14, 2))
+        parseReleaseVersion(isPreview = false, versionTag = "1.14.2-1234") shouldBe ReleaseVersion(listOf(1, 14, 2))
+        parseReleaseVersion(isPreview = true, versionTag = "r1234") shouldBe ReleaseVersion(listOf(1234))
         parseReleaseVersion(isPreview = true, versionTag = "v1.2.3") shouldBe null
         parseReleaseVersion(isPreview = false, versionTag = "nightly") shouldBe null
 
-        compareReleaseVersions(listOf(1, 2), listOf(1, 2, 0)) shouldBe 0
-        (compareReleaseVersions(listOf(1, 10), listOf(1, 9, 9)) > 0) shouldBe true
-        (compareReleaseVersions(listOf(1), listOf(1, 0, 1)) < 0) shouldBe true
+        ReleaseVersion(listOf(1, 2)).compareTo(ReleaseVersion(listOf(1, 2, 0))) shouldBe 0
+        (ReleaseVersion(listOf(1, 10)) > ReleaseVersion(listOf(1, 9, 9))) shouldBe true
+        (ReleaseVersion(listOf(1)) < ReleaseVersion(listOf(1, 0, 1))) shouldBe true
+    }
+
+    @Test
+    fun `prerelease updates follow semantic version precedence`() = runTest {
+        val versions = listOf(
+            "v0.1.0-alpha.1",
+            "v0.1.0-alpha.2",
+            "v0.1.0-alpha.10",
+            "v0.1.0-beta.1",
+            "v0.1.0-rc.1",
+            "v0.1.0",
+            "v0.1.1-alpha.1",
+            "v0.1.1",
+        )
+        for ((current, next) in versions.zipWithNext()) {
+            val update = release(next, preRelease = '-' in next)
+            coEvery { releaseService.releaseNotes(any()) } returns listOf(update)
+            val args = stableArguments(current.removePrefix("v")).copy(includePrereleases = true)
+            getApplicationRelease.await(args) shouldBe GetApplicationRelease.Result.NewUpdate(listOf(update).getLatest()!!)
+        }
+    }
+
+    @Test
+    fun `prerelease checks jump directly to the highest published version`() = runTest {
+        val args = stableArguments("0.1.0-alpha.2").copy(includePrereleases = true)
+        val beta = release("v0.1.0-beta.1", preRelease = true)
+        val stable = release("v0.1.0")
+        val draft = release("v0.2.0").copy(draft = true)
+        val alpha = release("v0.1.0-alpha.3", preRelease = true)
+        coEvery { releaseService.releaseNotes(any()) } returns listOf(alpha, draft, beta)
+        getApplicationRelease.await(args) shouldBe GetApplicationRelease.Result.NewUpdate(listOf(beta).getLatest()!!)
+        coEvery { releaseService.releaseNotes(any()) } returns listOf(beta, stable, draft, alpha)
+        getApplicationRelease.await(args) shouldBe GetApplicationRelease.Result.NewUpdate(listOf(stable).getLatest()!!)
+        getApplicationRelease.await(args.copy(peek = true)) shouldBe
+            GetApplicationRelease.Result.NewUpdate(listOf(stable, beta, alpha).getLatest()!!)
+    }
+
+    @Test
+    fun `installed prerelease is current and notes exclude drafts in both channels`() = runTest {
+        val current = release("v0.1.0-alpha.2", preRelease = true)
+        val older = release("v0.1.0-alpha.1", preRelease = true)
+        val args = stableArguments("0.1.0-alpha.2+build.42").copy(includePrereleases = true)
+        coEvery { releaseService.releaseNotes(any()) } returns listOf(
+            release("v0.2.0").copy(draft = true),
+            older,
+            current,
+            release("v0.0.9").copy(draft = true),
+        )
+        getApplicationRelease.await(args) shouldBe GetApplicationRelease.Result.NoNewUpdate
+        getApplicationRelease.awaitReleaseNotes(args) shouldBe
+            GetApplicationRelease.Result.NewUpdate(listOf(current, older).getLatest()!!)
+        val stableOnly = args.copy(includePrereleases = false)
+        getApplicationRelease.await(stableOnly) shouldBe GetApplicationRelease.Result.NoNewUpdate
+        getApplicationRelease.awaitReleaseNotes(stableOnly) shouldBe GetApplicationRelease.Result.NoNewUpdate
     }
     // KMK <--
 }

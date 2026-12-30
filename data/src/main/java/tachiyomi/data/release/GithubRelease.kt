@@ -10,8 +10,10 @@ import kotlinx.serialization.Serializable
 data class GithubRelease(
     @SerialName("tag_name")
     val version: String,
+    // KMK -->
     @SerialName("body")
-    val info: String,
+    val info: String? = null,
+    // KMK <--
     @SerialName("html_url")
     val releaseLink: String,
     @SerialName("assets")

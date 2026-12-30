@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher">#ffe680</color>
+    <!-- KMK -->
+    <color name="ic_launcher">#5B21B6</color>
+    <!-- /KMK -->
 </resources>

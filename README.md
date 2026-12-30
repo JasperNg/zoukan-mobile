@@ -1,6 +1,8 @@
 <div align="center">
 
-<h1 align="center"> Zoukan </h1>
+<img width="160" height="160" src="./assets/zoukan.svg" alt="Zoukan logo"/>
+
+<h1 align="center">Zoukan</h1>
 
 *Requires Android 8.0 or higher.*
 

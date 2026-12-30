@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi
 
+// KMK -->
 import android.annotation.SuppressLint
 import android.app.Application
 import android.app.PendingIntent
@@ -62,6 +63,7 @@ import eu.kanade.tachiyomi.data.coil.TachiyomiImageDecoder
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
+import eu.kanade.tachiyomi.data.updater.AppUpdateJob
 import eu.kanade.tachiyomi.di.AppModule
 import eu.kanade.tachiyomi.di.PreferenceModule
 import eu.kanade.tachiyomi.di.SYPreferenceModule
@@ -74,10 +76,12 @@ import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import eu.kanade.tachiyomi.util.system.notify
+import eu.kanade.tachiyomi.util.system.updaterEnabled
 import exh.log.EHLogLevel
 import exh.log.EnhancedFilePrinter
 import exh.log.XLogLogcatLogger
 import exh.log.xLogD
+import exh.log.xLogE
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -104,6 +108,7 @@ import uy.kohesive.injekt.injectLazy
 import java.security.Security
 import java.text.SimpleDateFormat
 import java.util.Locale
+// KMK <--
 
 class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factory {
 
@@ -211,6 +216,15 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || getProcessName() == packageName) {
             scope.launchIO {
+                // KMK -->
+                if (updaterEnabled) {
+                    try {
+                        AppUpdateJob.setupTask(this@App)
+                    } catch (e: Exception) {
+                        xLogE("Could not schedule app updates", e)
+                    }
+                }
+                // KMK <--
                 try {
                     AnimeLibraryUpdateJob.setupTask(this@App)
                 } catch (e: Exception) {

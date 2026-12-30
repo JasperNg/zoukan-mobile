@@ -13,9 +13,18 @@ import tachiyomi.domain.release.service.ReleaseService
 class ReleaseServiceImpl(
     private val networkService: NetworkHelper,
     private val json: Json,
+    // KMK -->
+    private val abi: String = Build.SUPPORTED_ABIS.first(),
+    // KMK <--
 ) : ReleaseService {
 
     override suspend fun latest(arguments: GetApplicationRelease.Arguments): Release? {
+        // KMK -->
+        if (arguments.includePrereleases) {
+            // GitHub's /latest excludes prereleases, including when no stable release exists.
+            return releaseNotes(arguments).firstOrNull { !it.draft }
+        }
+        // KMK <--
         val release = with(json) {
             networkService.client
                 .newCall(GET("https://api.github.com/repos/${arguments.repository}/releases/latest"))
@@ -23,13 +32,18 @@ class ReleaseServiceImpl(
                 .parseAs<GithubRelease>()
         }
 
-        val downloadLink = getDownloadLink(release = release, isFoss = arguments.isFoss) ?: return null
+        // KMK -->
+        if (release.draft || release.preRelease) return null
+        val downloadLink = getDownloadLink(release, arguments.isFoss, abi) ?: return null
+        // KMK <--
 
         return Release(
             version = release.version,
-            info = release.info.substringBeforeLast("<!-->").replace(gitHubUsernameMentionRegex) { mention ->
+            // KMK -->
+            info = release.info.orEmpty().substringBeforeLast("<!-->").replace(gitHubUsernameMentionRegex) { mention ->
                 "[${mention.value}](https://github.com/${mention.value.substring(1)})"
             },
+            // KMK <--
             releaseLink = release.releaseLink,
             downloadLink = downloadLink,
         )
@@ -43,11 +57,12 @@ class ReleaseServiceImpl(
                 .awaitSuccess()
                 .parseAs<List<GithubRelease>>()
                 .mapNotNull { release ->
-                    val downloadLink = getDownloadLink(release = release, isFoss = arguments.isFoss) ?: return@mapNotNull null
+                    val downloadLink = getDownloadLink(release, arguments.isFoss, abi)
+                        ?: return@mapNotNull null
 
                     Release(
                         version = release.version,
-                        info = release.info.replace(gitHubUsernameMentionRegex) { mention ->
+                        info = release.info.orEmpty().replace(gitHubUsernameMentionRegex) { mention ->
                             "[${mention.value}](https://github.com/${mention.value.substring(1)})"
                         }
                             .substringBeforeLast("<!-->")
@@ -73,21 +88,20 @@ class ReleaseServiceImpl(
     }
     // KMK <--
 
-    private fun getDownloadLink(release: GithubRelease, isFoss: Boolean): String? {
-        val map = release.assets.associate { asset ->
-            BUILD_TYPES.find { "-$it" in asset.name } to asset.downloadLink
-        }
-
-        return if (!isFoss) {
-            map[Build.SUPPORTED_ABIS[0]] ?: map[null]
-        } else {
-            map[FOSS]
-        }
-    }
-
     companion object {
+        // KMK -->
         private const val FOSS = "foss"
-        private val BUILD_TYPES = listOf(FOSS, "arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+        private const val UNIVERSAL = "universal"
+        private val buildType = Regex("""-(foss|arm64-v8a|armeabi-v7a|x86_64|x86|universal)(?=[-.])""")
+
+        internal fun getDownloadLink(release: GithubRelease, isFoss: Boolean, abi: String): String? {
+            val links = release.assets
+                .filter { it.name.endsWith(".apk", ignoreCase = true) }
+                .associate { asset -> buildType.find(asset.name)?.groupValues?.get(1) to asset.downloadLink }
+
+            return if (isFoss) links[FOSS] else links[abi] ?: links[UNIVERSAL] ?: links[null]
+        }
+        // KMK <--
 
         /**
          * Regular expression that matches a mention to a valid GitHub username, like it's
@@ -109,8 +123,8 @@ class ReleaseServiceImpl(
             .toRegex(RegexOption.IGNORE_CASE)
 
         /**
-         * Convert from: https://github.com/komikku-app/komikku/compare/23d862d17...48fb4a2e6
-         * to: [komikku-app/komikku@23d862d17...48fb4a2e6](https://github.com/komikku-app/komikku/compare/23d862d17...48fb4a2e6)
+         * Convert from: https://github.com/JasperNg/zoukan-mobile/compare/23d862d17...48fb4a2e6
+         * to: [JasperNg/zoukan-mobile@23d862d17...48fb4a2e6](https://github.com/JasperNg/zoukan-mobile/compare/23d862d17...48fb4a2e6)
          */
         private val gitHubCommitsCompareRegex = """(\[[^]]+]\()?https://github\.com/(?<owner>[^/]+)/(?<repo>[^/]+)/compare/(?<from>[0-9a-f.rv]+)\.\.\.(?<to>[0-9a-f.rv]+)\)?"""
             .toRegex(RegexOption.IGNORE_CASE)

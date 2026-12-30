@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="72dp"
-        android:height="72dp"
-        android:drawable="@drawable/ic_komikku_dark"
-        android:gravity="center" />
-</layer-list>
+<!-- KMK -->
+<!-- The 440/512 logo occupies 185.625dp of the 288dp canvas, inside the 192dp safe circle. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_zoukan"
+    android:inset="12.5%" />
+<!-- /KMK -->

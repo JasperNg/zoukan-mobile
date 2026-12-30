@@ -10,11 +10,8 @@ class GetApplicationRelease(
     /**
      * Checks for a release newer than the installed version.
      *
-     * An update is available when any release is newer than the installed version. The returned
-     * release is the smallest version above the installed one, so the app updates one version at a
-     * time. Only the first page of releases (30) is fetched: if the installed version is older than
-     * all of them, the oldest release in that page is returned.
-     *
+     * From the first page of releases, prerelease subscribers get the highest newer version.
+     * Stable-only checks keep the existing one-version-at-a-time upgrade path.
      * With [Arguments.peek], all newer releases are returned combined.
      */
     // KMK <--
@@ -24,10 +21,10 @@ class GetApplicationRelease(
         val currentVersion = arguments.currentVersion()
             ?: throw IllegalStateException("Can't parse the installed version name: ${arguments.versionName}")
         val newerReleases = service.releaseNotes(arguments)
-            .filter { !it.preRelease }
+            .filter { !it.draft && (arguments.includePrereleases || !it.preRelease) }
             .mapNotNull { release ->
                 parseReleaseVersion(arguments.isPreview, release.version)
-                    ?.takeIf { compareReleaseVersions(it, currentVersion) > 0 }
+                    ?.takeIf { it > currentVersion }
                     ?.let { release to it }
             }
         if (newerReleases.isEmpty()) return Result.NoNewUpdate
@@ -36,7 +33,12 @@ class GetApplicationRelease(
             return Result.NewUpdate(newerReleases.sortedByVersionDescending().getLatest()!!)
         }
 
-        val next = newerReleases.minWith { a, b -> compareReleaseVersions(a.second, b.second) }.first
+        val byVersion = compareBy<Pair<Release, ReleaseVersion>> { it.second }
+        val next = if (arguments.includePrereleases) {
+            newerReleases.maxWith(byVersion)
+        } else {
+            newerReleases.minWith(byVersion)
+        }.first
         return Result.NewUpdate(listOf(next).getLatest()!!)
         // KMK <--
     }
@@ -48,12 +50,12 @@ class GetApplicationRelease(
     suspend fun awaitReleaseNotes(arguments: Arguments): Result {
         val currentVersion = arguments.currentVersion()
         val latest = service.releaseNotes(arguments)
-            .filter { !it.preRelease }
+            .filter { !it.draft && (arguments.includePrereleases || !it.preRelease) }
             .map { release -> release to parseReleaseVersion(arguments.isPreview, release.version) }
             .filter { (_, version) ->
                 // Keep every release if the installed version can't be parsed
                 currentVersion == null ||
-                    (version != null && compareReleaseVersions(version, currentVersion) <= 0)
+                    (version != null && version <= currentVersion)
             }
             .sortedByVersionDescending()
             .getLatest()
@@ -61,16 +63,9 @@ class GetApplicationRelease(
         return Result.NewUpdate(latest)
     }
 
-    /**
-     * Replaces upstream's `isNewVersion`, see [parseReleaseVersion] and [compareReleaseVersions].
-     *
-     * Preview (beta) version compares with current's [Arguments.commitCount] ("r1234").
-     *
-     * Release (stable) version compares with current's [Arguments.versionName] ("v0.1.2").
-     */
-    private fun Arguments.currentVersion(): List<Int>? {
+    private fun Arguments.currentVersion(): ReleaseVersion? {
         return if (isPreview) {
-            listOf(commitCount)
+            ReleaseVersion(listOf(commitCount))
         } else {
             parseReleaseVersion(isPreview = false, versionTag = versionName)
         }
@@ -95,6 +90,7 @@ class GetApplicationRelease(
          * instead of the next one
          */
         val peek: Boolean = false,
+        val includePrereleases: Boolean = false,
         // KMK <--
     )
 
@@ -116,53 +112,55 @@ internal fun List<Release>.getLatest(): Release? {
         )
 }
 
-/**
- * Parses a version tag into comparable numbers, or null if it can't be parsed.
- *
- * Preview (beta) builds: releases in "komikku-app/komikku-preview" repo, tagged like "r1234".
- *
- * Release (stable) builds: releases in "komikku-app/komikku" repo, tagged like "v0.1.2". A suffix
- * after "-" (like the commit count of debug builds, "0.1.2-1234") is ignored.
- */
-internal fun parseReleaseVersion(isPreview: Boolean, versionTag: String): List<Int>? {
-    return if (isPreview) {
-        // Removes prefixes like "r"
-        versionTag.replace("[^\\d.]".toRegex(), "").toIntOrNull()?.let(::listOf)
-    } else {
-        // Removes prefixes like "v"
-        versionTag.substringBefore('-')
-            .replace("[^\\d.]".toRegex(), "")
-            .split(".")
-            .map { it.toIntOrNull() ?: return null }
+// Accept short legacy versions (1.2), ignoring build metadata and numeric debug commit suffixes.
+private val versionPattern = Regex(
+    """v?([0-9]+(?:[.][0-9]+)*)(?:-([a-zA-Z0-9-]+(?:[.][a-zA-Z0-9-]+)*))?(?:[+][a-zA-Z0-9.-]+)?""",
+)
+
+internal fun parseReleaseVersion(isPreview: Boolean, versionTag: String): ReleaseVersion? {
+    if (isPreview) {
+        return versionTag.removePrefix("r").toIntOrNull()?.let { ReleaseVersion(listOf(it)) }
     }
+
+    val (core, suffix) = versionPattern.matchEntire(versionTag)?.destructured ?: return null
+    val numbers = core.split('.').map { it.toIntOrNull() ?: return null }
+    val prerelease = if (suffix.all(Char::isDigit)) emptyList() else suffix.split('.')
+    return ReleaseVersion(numbers, prerelease)
 }
 
-/**
- * Sorts releases paired with their [parseReleaseVersion] from the highest version to the lowest,
- * as GitHub lists releases by publish date. Releases whose version can't be parsed go last, in
- * their original order.
- */
-internal fun List<Pair<Release, List<Int>?>>.sortedByVersionDescending(): List<Release> {
-    return sortedWith { (_, a), (_, b) ->
-        when {
-            a == null && b == null -> 0
-            a == null -> 1
-            b == null -> -1
-            else -> compareReleaseVersions(b, a)
+internal data class ReleaseVersion(
+    val numbers: List<Int>,
+    val prerelease: List<String> = emptyList(),
+) : Comparable<ReleaseVersion> {
+    override fun compareTo(other: ReleaseVersion): Int {
+        for (i in 0..<maxOf(numbers.size, other.numbers.size)) {
+            val diff = numbers.getOrElse(i) { 0 }.compareTo(other.numbers.getOrElse(i) { 0 })
+            if (diff != 0) return diff
         }
+
+        // A stable release follows all prereleases of the same core version.
+        if (prerelease.isEmpty() || other.prerelease.isEmpty()) {
+            return prerelease.isEmpty().compareTo(other.prerelease.isEmpty())
+        }
+        for (i in 0..<minOf(prerelease.size, other.prerelease.size)) {
+            val a = prerelease[i]
+            val b = other.prerelease[i]
+            val numericA = a.all(Char::isDigit)
+            val numericB = b.all(Char::isDigit)
+            val diff = when {
+                numericA && numericB -> compareValuesBy(a, b, String::length, { it })
+                numericA -> -1
+                numericB -> 1
+                else -> a.compareTo(b)
+            }
+            if (diff != 0) return diff
+        }
+        return prerelease.size.compareTo(other.prerelease.size)
     }
-        .map { it.first }
 }
 
-/**
- * Compares versions from [parseReleaseVersion] number by number, missing numbers count as 0
- * (so "1.2" equals "1.2.0").
- */
-internal fun compareReleaseVersions(a: List<Int>, b: List<Int>): Int {
-    for (i in 0..<maxOf(a.size, b.size)) {
-        val diff = a.getOrElse(i) { 0 }.compareTo(b.getOrElse(i) { 0 })
-        if (diff != 0) return diff
-    }
-    return 0
+/** Sort by version instead of publication date, keeping unparseable tags last. */
+internal fun List<Pair<Release, ReleaseVersion?>>.sortedByVersionDescending(): List<Release> {
+    return sortedByDescending { it.second }.map { it.first }
 }
 // KMK <--

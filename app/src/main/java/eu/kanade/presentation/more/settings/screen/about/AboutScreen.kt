@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.settings.screen.about
 
+// KMK -->
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import eu.kanade.presentation.util.LocalBackPress
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.updater.AppUpdateChecker
+import eu.kanade.tachiyomi.data.updater.GITHUB_REPO
 import eu.kanade.tachiyomi.ui.more.ComingUpdatesScreen
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.ui.more.WhatsNewScreen
@@ -62,6 +64,7 @@ import uy.kohesive.injekt.api.get
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
+// KMK <--
 
 class AboutScreen : Screen() {
 
@@ -259,7 +262,9 @@ class AboutScreen : Screen() {
                         LinkIcon(
                             label = stringResource(MR.strings.website),
                             icon = Icons.Outlined.Public,
-                            url = "https://komikku-app.github.io",
+                            // KMK -->
+                            url = "https://github.com/$GITHUB_REPO#readme",
+                            // KMK <--
                         )
                         LinkIcon(
                             label = "Discord",
@@ -284,7 +289,9 @@ class AboutScreen : Screen() {
                         LinkIcon(
                             label = "GitHub",
                             icon = CustomIcons.Github,
-                            url = "https://github.com/komikku-app",
+                            // KMK -->
+                            url = "https://github.com/$GITHUB_REPO",
+                            // KMK <--
                         )
                     }
                 }

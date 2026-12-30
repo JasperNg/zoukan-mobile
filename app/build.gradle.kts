@@ -24,8 +24,10 @@ android {
     defaultConfig {
         applicationId = "app.zoukan"
 
-        versionCode = 1
-        versionName = "0.1.0"
+        // KMK -->
+        versionCode = 2
+        versionName = "0.1.0-alpha.2"
+        // KMK <--
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getLatestCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getLatestCommitSha()}\"")
@@ -57,6 +59,9 @@ android {
             isPseudoLocalesEnabled = true
         }
         val release = getByName("release") {
+            // KMK -->
+            buildConfigField("boolean", "UPDATER_ENABLED", "true")
+            // KMK <--
             isMinifyEnabled = Config.enableCodeShrink
             isShrinkResources = Config.enableCodeShrink
             signingConfigs.findByName("release")?.let { signingConfig = it }
@@ -70,6 +75,9 @@ android {
 
         create("releaseTest") {
             initWith(release)
+            // KMK -->
+            buildConfigField("boolean", "UPDATER_ENABLED", "false")
+            // KMK <--
 
             applicationIdSuffix = ".rt"
             isMinifyEnabled = false
@@ -79,6 +87,9 @@ android {
         }
         create("foss") {
             initWith(release)
+            // KMK -->
+            buildConfigField("boolean", "UPDATER_ENABLED", "false")
+            // KMK <--
 
             applicationIdSuffix = ".foss"
 
@@ -86,6 +97,9 @@ android {
         }
         create("preview") {
             initWith(release)
+            // KMK -->
+            buildConfigField("boolean", "UPDATER_ENABLED", "false")
+            // KMK <--
 
             applicationIdSuffix = ".beta"
 
@@ -98,6 +112,9 @@ android {
         }
         create("benchmark") {
             initWith(release)
+            // KMK -->
+            buildConfigField("boolean", "UPDATER_ENABLED", "false")
+            // KMK <--
 
             isDebuggable = false
             isProfileable = true
