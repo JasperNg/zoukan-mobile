@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -31,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -40,7 +43,6 @@ import eu.kanade.presentation.anime.components.AnimeAction
 import eu.kanade.presentation.anime.components.AnimeCover
 import eu.kanade.presentation.anime.components.AnimeDownloadButton
 import eu.kanade.presentation.anime.components.AnimeEmpty
-import eu.kanade.presentation.anime.components.AnimePlayButton
 import eu.kanade.presentation.anime.components.EpisodeSeenButton
 import eu.kanade.presentation.anime.components.EpisodeSelection
 import eu.kanade.presentation.anime.components.EpisodeSelectionBar
@@ -56,6 +58,7 @@ import eu.kanade.tachiyomi.anime.ui.updates.AnimeUpdatesScreenModel
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import tachiyomi.anime.domain.updates.model.UpdatesWithRelations
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.ListGroupHeader
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.PullRefresh
@@ -193,6 +196,9 @@ internal fun AnimeUpdatesScreen(
     }
 }
 
+private val GroupCoverSize = 48.dp
+private val GroupTitleSpacing = 12.dp
+
 @Composable
 private fun GroupHeader(
     group: AnimeUpdatesScreenModel.Group,
@@ -210,9 +216,9 @@ private fun GroupHeader(
             .combinedClickable(onClick = if (selection.active) select else onOpen, onLongClick = select)
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(GroupTitleSpacing),
     ) {
-        AnimeCover(leader.coverData, Modifier.size(48.dp).clip(MaterialTheme.shapes.small))
+        AnimeCover(leader.coverData, Modifier.size(GroupCoverSize).clip(MaterialTheme.shapes.small))
         Text(
             text = leader.mangaTitle,
             modifier = Modifier.weight(1f),
@@ -249,17 +255,24 @@ private fun UpdateRow(
     Row(
         modifier = Modifier.fillMaxWidth().testTag(tag).selectedBackground(selected)
             .semantics { this.selected = selected }
-            .combinedClickable(onClick = if (selection.active) select else onPlay, onLongClick = select)
-            .padding(start = 12.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = if (selection.active) null else stringResource(AYMR.strings.action_play),
+                onClick = if (selection.active) select else onPlay,
+                onLongClick = select,
+            )
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (selection.active) {
-            Checkbox(checked = selected, onCheckedChange = { select() })
+            Checkbox(checked = selected, onCheckedChange = { select() }, modifier = Modifier.size(GroupCoverSize))
         } else {
-            AnimePlayButton("$tag.play", onPlay)
+            Spacer(Modifier.width(GroupCoverSize))
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(
+            modifier = Modifier.weight(1f).padding(start = GroupTitleSpacing, end = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (update.fillermark) FillermarkBadge()
                 Text(

@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.anime.components.AnimeAction
@@ -38,7 +39,6 @@ import eu.kanade.presentation.anime.components.AnimeCancelButton
 import eu.kanade.presentation.anime.components.AnimeConfirmDialog
 import eu.kanade.presentation.anime.components.AnimeCover
 import eu.kanade.presentation.anime.components.AnimeEmpty
-import eu.kanade.presentation.anime.components.AnimePlayButton
 import eu.kanade.presentation.anime.components.AnimeSearchBar
 import eu.kanade.presentation.anime.components.PlaybackProgress
 import eu.kanade.presentation.anime.components.formatEpisodeNumber
@@ -173,7 +173,8 @@ internal fun AnimeHistoryScreen(
 private fun HistoryRow(item: HistoryWithRelations, onOpen: () -> Unit, onResume: () -> Unit, onRemove: () -> Unit) {
     val tag = "anime.history.${item.id}"
     Row(
-        modifier = Modifier.fillMaxWidth().testTag(tag).clickable(onClick = onResume)
+        modifier = Modifier.fillMaxWidth().testTag(tag)
+            .clickable(role = Role.Button, onClickLabel = stringResource(MR.strings.action_resume), onClick = onResume)
             .heightIn(min = 96.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -204,7 +205,6 @@ private fun HistoryRow(item: HistoryWithRelations, onOpen: () -> Unit, onResume:
             )
             PlaybackProgress(item.lastPageRead, item.totalPages, item.read)
         }
-        AnimePlayButton("$tag.resume", onResume)
         AnimeAction(Icons.Outlined.Delete, stringResource(MR.strings.action_remove), "$tag.remove") {
             onRemove()
         }

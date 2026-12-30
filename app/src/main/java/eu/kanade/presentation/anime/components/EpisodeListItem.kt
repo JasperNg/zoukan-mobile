@@ -12,18 +12,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Circle
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +55,7 @@ import tachiyomi.anime.domain.episode.model.Episode
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
+import tachiyomi.presentation.core.components.material.IconButtonTokens
 import tachiyomi.presentation.core.components.material.SECONDARY_ALPHA
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
@@ -115,71 +116,74 @@ fun EpisodeListItem(
         swipeThreshold = swipeActionThreshold,
         backgroundUntilSwipeThreshold = colors.surfaceContainerLowest,
     ) {
-        Column(
+        Row(
             modifier = Modifier.fillMaxWidth().testTag(tag).selectedBackground(selected)
                 .semantics { this.selected = selected }
-                .combinedClickable(role = Role.Button, onClick = if (selecting) onSelect else onPlay, onLongClick = onSelect)
-                .padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 4.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (showPreview && !episode.previewUrl.isNullOrBlank()) {
-                    AnimeThumbnail(
-                        episode.previewUrl,
-                        sourceId,
-                        Modifier.width(96.dp).aspectRatio(16f / 9).clip(MaterialTheme.shapes.small),
-                    )
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (!episode.seen) Icon(Icons.Filled.Circle, null, Modifier.size(8.dp), tint = colors.primary)
-                        if (episode.bookmark) Icon(Icons.Filled.Bookmark, null, Modifier.size(16.dp), tint = colors.primary)
-                        if (episode.fillermark) FillermarkBadge()
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurface.copy(alpha = if (episode.seen) DISABLED_ALPHA else 1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    val context = LocalContext.current
-                    val info = listOfNotNull(
-                        episode.dateUpload.takeIf { it > 0 }?.toLocalDate()?.toRelativeString(context),
-                        episode.scanlator?.takeIf { it.isNotBlank() },
-                    ).joinToString(" · ")
-                    if (info.isNotBlank()) {
-                        Text(
-                            info,
-                            color = colors.onSurface.copy(alpha = if (episode.seen) DISABLED_ALPHA else SECONDARY_ALPHA),
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    PlaybackProgress(episode.lastSecondSeen, episode.totalSeconds, episode.seen)
-                }
-                if (!selecting) AnimePlayButton("$tag.play", onPlay)
-            }
-            if (showSummary && !episode.summary.isNullOrBlank()) {
-                Text(
-                    text = episode.summary.orEmpty(),
-                    modifier = Modifier.padding(top = 8.dp),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
+                .combinedClickable(
+                    role = Role.Button,
+                    onClickLabel = if (selecting) null else stringResource(AYMR.strings.action_play),
+                    onClick = if (selecting) onSelect else onPlay,
+                    onLongClick = onSelect,
                 )
-            }
-            if (!selecting) {
+                .padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 4.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.End,
                 ) {
+                    if (showPreview && !episode.previewUrl.isNullOrBlank()) {
+                        AnimeThumbnail(
+                            episode.previewUrl,
+                            sourceId,
+                            Modifier.weight(1f, fill = false).padding(end = 8.dp)
+                                .width(96.dp).aspectRatio(16f / 9).clip(MaterialTheme.shapes.small),
+                        )
+                    }
+                    Column(Modifier.weight(2f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (!episode.seen) Icon(Icons.Filled.Circle, null, Modifier.size(8.dp), tint = colors.primary)
+                            if (episode.bookmark) Icon(Icons.Filled.Bookmark, null, Modifier.size(16.dp), tint = colors.primary)
+                            if (episode.fillermark) FillermarkBadge()
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurface.copy(alpha = if (episode.seen) DISABLED_ALPHA else 1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        val context = LocalContext.current
+                        val info = listOfNotNull(
+                            episode.dateUpload.takeIf { it > 0 }?.toLocalDate()?.toRelativeString(context),
+                            episode.scanlator?.takeIf { it.isNotBlank() },
+                        ).joinToString(" · ")
+                        if (info.isNotBlank()) {
+                            Text(
+                                info,
+                                color = colors.onSurface.copy(alpha = if (episode.seen) DISABLED_ALPHA else SECONDARY_ALPHA),
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        PlaybackProgress(episode.lastSecondSeen, episode.totalSeconds, episode.seen)
+                    }
+                }
+                if (showSummary && !episode.summary.isNullOrBlank()) {
+                    Text(
+                        text = episode.summary.orEmpty(),
+                        modifier = Modifier.padding(top = 8.dp),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
+            if (!selecting) {
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides IconButtonTokens.StateLayerSize) {
                     EpisodeSeenButton(episode.seen, "$tag.seen", onToggleSeen)
                     AnimeAction(
                         icon = if (episode.bookmark) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
@@ -207,13 +211,6 @@ fun EpisodeListItem(
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun AnimePlayButton(tag: String, onPlay: () -> Unit) {
-    FilledTonalIconButton(onClick = onPlay, modifier = Modifier.testTag(tag)) {
-        Icon(Icons.Filled.PlayArrow, stringResource(AYMR.strings.action_play))
     }
 }
 

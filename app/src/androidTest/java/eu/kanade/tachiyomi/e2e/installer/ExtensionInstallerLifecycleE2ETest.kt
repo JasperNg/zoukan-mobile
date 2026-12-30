@@ -449,12 +449,12 @@ internal class ExtensionInstallerLifecycleE2ETest : PlayerDeviceFixture() {
         assertEquals("/watch/1", episode.url)
         // Wait for the detail model to observe the episode before scrolling the lazy list.
         tag("anime.detail.resume")
-        val play = scrollTo(hasTestTag("anime.episode.${episode.id}.play"), hasTestTag("anime.detail.list"))
+        val episodeRow = scrollTo(hasTestTag("anime.episode.${episode.id}"), hasTestTag("anime.detail.list"))
         assertFalse(http.calls.any { it.route == "GET /bars.mp4" })
 
         // The click starts an ID-only PlayerActivity request. EpisodeLoader must fetch the hoster and
         // resolve its video over HTTP before the native player can request bars.mp4 with its token.
-        playFromUi(160, 90, click = { play.performClick() }) {
+        playFromUi(160, 90, click = { episodeRow.performClick() }) {
             assertEquals(source.videoUrl, mpv { getPropertyString("path") })
             expect("streamed playback clock") { (getPropertyDouble("time-pos") ?: 0.0) > 0.75 }
             val calls = http.calls.map { it.route }
