@@ -5,9 +5,11 @@ import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.anime.data.download.model.AnimeDownload
 import eu.kanade.tachiyomi.animesource.model.Video
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -22,24 +24,43 @@ class AnimeDownloader(
     private val torrents: AnimeTorrentResolver,
 ) {
     suspend fun download(download: AnimeDownload) = withContext(Dispatchers.IO) {
+        val generation = cache.state.value.rootGeneration
         val episode = download.episode
         val title = download.anime.ogTitle
         val source = download.source
         val name = provider.getEpisodeDirName(episode.name, episode.scanlator)
-        val existing = provider.findEpisodeDir(episode.name, episode.scanlator, title, source)
-        if (existing?.videoFile() != null) {
+        suspend fun publish(directory: String, size: Long) = withContext(NonCancellable) {
+            check(
+                cache.addEpisode(
+                    provider.getSourceDirName(source),
+                    provider.getAnimeDirName(title),
+                    directory,
+                    size,
+                    sourceId = source.id,
+                    animeId = download.anime.id,
+                    generation = generation,
+                ),
+            ) { "Download root changed" }
             download.progress = 100
-            return@withContext
         }
-        // An interrupted legacy transfer can leave an empty episode folder. Never overwrite user files.
-        if (existing != null && (existing.listFiles()?.isEmpty() != true || !existing.delete())) {
-            throw IOException("Episode folder already contains other files")
+        val lock = provider.mutationLock(source)
+        lock.withLock {
+            val existing = provider.findEpisodeDir(episode.name, episode.scanlator, title, source)
+            existing?.videoFile()?.let { file ->
+                publish(checkNotNull(existing.name), file.length())
+                return@withContext
+            }
+            // An interrupted legacy transfer can leave an empty episode folder. Never overwrite user files.
+            if (existing != null && (existing.listFiles()?.isEmpty() != true || !existing.delete())) {
+                throw IOException("Episode folder already contains other files")
+            }
         }
         if (download.video?.initialized != true) torrents.prepareSource(source.id)
         val parent = provider.getAnimeDir(title, source)
         val tempName = ".anime-${episode.id}$TMP_DIR_SUFFIX"
         val tmp = parent.createDirectory(tempName) ?: throw IOException("Cannot create temporary download directory")
         var complete = false
+        var size = 0L
         try {
             for (attempt in 0..MAX_RETRIES) {
                 currentCoroutineContext().ensureActive()
@@ -49,7 +70,8 @@ class AnimeDownloader(
                 try {
                     val extension = transfer(download, download.resolveVideo(), file)
                     currentCoroutineContext().ensureActive()
-                    if (file.length() <= 0 || !file.renameTo("video.$extension")) {
+                    size = file.length()
+                    if (size <= 0 || !file.renameTo("video.$extension")) {
                         throw IOException("Could not finalize downloaded video")
                     }
                     break
@@ -59,12 +81,14 @@ class AnimeDownloader(
                 }
             }
             currentCoroutineContext().ensureActive()
-            if (parent.findFile(name) != null || !tmp.renameTo(name)) {
-                throw IOException("Could not publish downloaded episode")
+            lock.withLock {
+                check(cache.state.value.rootGeneration == generation) { "Download root changed" }
+                if (parent.findFile(name) != null || !tmp.renameTo(name)) {
+                    throw IOException("Could not publish downloaded episode")
+                }
+                complete = true
+                publish(name, size)
             }
-            complete = true
-            cache.invalidateCache()
-            download.progress = 100
         } finally {
             if (!complete) tmp.delete()
         }
@@ -121,7 +145,7 @@ class AnimeDownloader(
     private fun videoExtension(url: String, mime: String?): String {
         val extension = url.toHttpUrl().pathSegments.last().substringAfterLast('.').lowercase()
         return when {
-            extension in setOf("mp4", "webm", "mkv", "avi", "mov", "flv", "m4v", "wmv", "ts") -> extension
+            extension in VIDEO_EXTENSIONS -> extension
             mime?.contains("webm") == true -> "webm"
             mime?.contains("matroska") == true -> "mkv"
             else -> "mp4"

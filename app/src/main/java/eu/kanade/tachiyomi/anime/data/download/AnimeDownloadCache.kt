@@ -2,64 +2,55 @@ package eu.kanade.tachiyomi.anime.data.download
 
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.anime.source.AnimeSourceManager
-import eu.kanade.tachiyomi.animesource.AnimeSource
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
+import eu.kanade.tachiyomi.data.download.index.DownloadIndex
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexCoordinator
+import eu.kanade.tachiyomi.data.download.index.DownloadMedia
+import eu.kanade.tachiyomi.data.download.index.IndexDelta
+import eu.kanade.tachiyomi.data.download.index.IndexedLeaf
+import eu.kanade.tachiyomi.data.download.index.IndexedTitleDir
+import eu.kanade.tachiyomi.data.download.index.LeafKind
+import eu.kanade.tachiyomi.data.download.index.OpenLookupResult
+import kotlinx.coroutines.flow.map
 import tachiyomi.anime.domain.anime.model.Anime
-import tachiyomi.anime.domain.download.service.DownloadPreferences
 import tachiyomi.core.common.storage.extension
 import tachiyomi.source.local.entries.anime.LocalAnimeSource
-import java.util.concurrent.TimeUnit
 
-/** Index only titles that have been queried. Never walk the entire library at startup. */
+/** The coordinator owns both persistence and root changes. Reads never wait for restoration. */
 class AnimeDownloadCache(
     private val provider: AnimeDownloadProvider,
     private val sources: AnimeSourceManager,
-    private val preferences: DownloadPreferences,
-    scope: CoroutineScope,
+    private val coordinator: DownloadIndexCoordinator,
 ) {
-    private data class Entry(val timestamp: Long, val names: Set<String>)
-
-    private val cache = LinkedHashMap<String, Entry>(16, 0.75f, true)
-    private var generation = 0L
-    private var nameCount = 0
+    private val media = DownloadMedia.ANIME
+    val state = coordinator.state(media)
+    val changes = state.map { Unit }
 
     init {
-        scope.launch { provider.storageChanges.collect { invalidateCache() } }
+        coordinator.restore(media)
     }
 
-    fun invalidateCache() = synchronized(cache) {
-        generation += 1
-        cache.clear()
-        nameCount = 0
+    fun invalidate() {
+        coordinator.reindex(media)
     }
 
-    private fun names(title: String, source: AnimeSource): Set<String> {
-        // Never open the SAF tree for every episode on a cache hit. Changing roots clears the index.
-        val key = "${source.id}/${provider.getSourceDirName(source)}/${provider.getAnimeDirName(title)}"
-        val now = System.nanoTime()
-        val ttl = TimeUnit.HOURS.toNanos(preferences.downloadCacheRenewInterval().get().toLong())
-        val before = synchronized(cache) {
-            cache[key]?.let { if (now - it.timestamp < ttl) return it.names }
-            generation
-        }
-        // DocumentProvider calls can block. Keep the lock free for other sources and cache hits.
-        val names = provider.findAnimeDir(title, source)?.episodeDirectories().orEmpty()
-            .filter { it.videoFile() != null }
-            .mapNotNullTo(hashSetOf()) { it.name }
-        synchronized(cache) {
-            if (before != generation) return names
-            cache.remove(key)?.let { nameCount -= it.names.size }
-            if (names.size > MAX_NAMES) return names
-            nameCount += names.size
-            cache[key] = Entry(now, names)
-            while (cache.size > MAX_TITLES || nameCount > MAX_NAMES) {
-                val first = cache.entries.iterator()
-                nameCount -= first.next().value.names.size
-                first.remove()
-            }
-        }
-        return names
+    fun invalidateCache() = invalidate()
+
+    private fun DownloadIndex.sourceName(sourceId: Long): String =
+        sourceAliases[sourceId] ?: provider.getSourceDirName(this@AnimeDownloadCache.sources.getOrStub(sourceId))
+
+    internal fun path(index: DownloadIndex, anime: Anime): Pair<String, String> {
+        val alias = index.ownerAliases[anime.id]
+        if (alias != null && index.sources[alias.first]?.titles?.containsKey(alias.second) == true) return alias
+        val name = index.sourceName(anime.source)
+        val source = index.findSource(name)
+        val title = provider.getAnimeDirName(anime.ogTitle)
+        return (source?.dirName ?: name) to (source?.findTitle(title)?.dirName ?: title)
+    }
+
+    private fun title(anime: Anime): IndexedTitleDir? {
+        val index = coordinator.snapshot(media)
+        val (source, title) = path(index, anime)
+        return index.sources[source]?.titles?.get(title)
     }
 
     fun isEpisodeDownloaded(
@@ -70,40 +61,108 @@ class AnimeDownloadCache(
         skipCache: Boolean = false,
     ): Boolean {
         if (sourceId == LocalAnimeSource.ID) return true
-        val source = sources.getOrStub(sourceId)
         if (skipCache) {
+            val source = sources.getOrStub(sourceId)
             return provider.findEpisodeDir(episodeName, episodeScanlator, animeTitle, source)?.videoFile() != null
         }
-        val entries = names(animeTitle, source)
-        return provider.getValidEpisodeDirNames(episodeName, episodeScanlator).any { it in entries }
+        val index = coordinator.snapshot(media)
+        return index.isLeafPresent(
+            index.sourceName(sourceId),
+            provider.getAnimeDirName(animeTitle),
+            provider.getValidEpisodeDirNames(episodeName, episodeScanlator),
+        )
     }
 
-    fun getDownloadCount(anime: Anime): Int = names(anime.ogTitle, sources.getOrStub(anime.source)).size
+    fun getDownloadedEpisodes(anime: Anime): Set<String> = title(anime)?.leaves?.keys.orEmpty()
 
-    fun getTotalDownloadCount(): Int = animeDirectories().sumOf { dir ->
-        dir.episodeDirectories().count { it.videoFile() != null }
+    fun getDownloadCount(anime: Anime) = getDownloadedEpisodes(anime).size
+
+    fun getTotalDownloadCount() = coordinator.snapshot(media).getTotalCount()
+
+    fun getTotalDownloadSize() = coordinator.snapshot(media).getTotalSize()
+
+    fun getDownloadSize(anime: Anime? = null) = if (anime == null) getTotalDownloadSize() else title(anime)?.size() ?: 0L
+
+    suspend fun addEpisode(
+        sourceDir: String,
+        animeDir: String,
+        episodeDir: String,
+        sizeBytes: Long,
+        documentId: String? = null,
+        sourceId: Long? = null,
+        animeId: Long? = null,
+        generation: Long = state.value.rootGeneration,
+    ) = coordinator.applyDelta(
+        media,
+        IndexDelta.AddLeaf(
+            sourceDir = sourceDir,
+            titleDir = animeDir,
+            leaf = IndexedLeaf(episodeDir, LeafKind.VIDEO, sizeBytes, documentId),
+            sourceId = sourceId,
+            ownerId = animeId,
+        ),
+        generation,
+    )
+
+    suspend fun removeEpisodes(
+        sourceDir: String,
+        animeDir: String,
+        episodeDirs: Collection<String>,
+        generation: Long = state.value.rootGeneration,
+    ) = coordinator.applyDelta(
+        media,
+        IndexDelta.RemoveLeaves(sourceDir = sourceDir, titleDir = animeDir, leafNames = episodeDirs),
+        generation,
+    )
+
+    suspend fun removeAnime(sourceDir: String, animeDir: String, generation: Long = state.value.rootGeneration) =
+        coordinator.applyDelta(media, IndexDelta.RemoveTitle(sourceDir = sourceDir, titleDir = animeDir), generation)
+
+    suspend fun renameSource(oldSourceDir: String, newSourceDir: String, generation: Long = state.value.rootGeneration) =
+        coordinator.applyDelta(media, IndexDelta.RenameSource(oldSourceDir = oldSourceDir, newSourceDir = newSourceDir), generation)
+
+    suspend fun renameAnime(
+        sourceDir: String,
+        oldAnimeDir: String,
+        newAnimeDir: String,
+        animeId: Long? = null,
+        generation: Long = state.value.rootGeneration,
+    ) = coordinator.applyDelta(
+        media,
+        IndexDelta.RenameTitle(sourceDir = sourceDir, oldTitleDir = oldAnimeDir, newTitleDir = newAnimeDir, ownerId = animeId),
+        generation,
+    )
+
+    suspend fun renameEpisode(
+        sourceDir: String,
+        animeDir: String,
+        oldEpisodeDir: String,
+        newEpisodeDir: String,
+        generation: Long = state.value.rootGeneration,
+        sizeBytes: Long = -1L,
+    ): Boolean {
+        val old = coordinator.snapshot(media).getTitleLeaves(sourceDir, animeDir)[oldEpisodeDir]
+        return coordinator.applyDelta(
+            media,
+            IndexDelta.RenameLeaf(
+                sourceDir = sourceDir,
+                titleDir = animeDir,
+                oldLeafName = oldEpisodeDir,
+                newLeaf = IndexedLeaf(newEpisodeDir, LeafKind.VIDEO, old?.sizeBytes ?: sizeBytes),
+            ),
+            generation,
+        )
     }
 
-    fun getDownloadSize(anime: Anime? = null): Long {
-        val directories = if (anime == null) {
-            animeDirectories()
-        } else {
-            listOfNotNull(provider.findAnimeDir(anime.ogTitle, sources.getOrStub(anime.source))).asSequence()
-        }
-        return directories.sumOf { dir -> dir.episodeDirectories().sumOf { it.videoFile()?.length() ?: 0L } }
-    }
-
-    private fun animeDirectories() = provider.downloadsDir?.listFiles().orEmpty().asSequence()
-        .filter { it.isDirectory }
-        .flatMap { it.listFiles().orEmpty().asSequence() }
-        .filter { it.isDirectory }
-
-    private fun UniFile.episodeDirectories() = listFiles().orEmpty().asSequence()
-        .filter { it.isDirectory && it.name?.endsWith(AnimeDownloader.TMP_DIR_SUFFIX) == false }
-
-    private companion object {
-        const val MAX_TITLES = 128
-        const val MAX_NAMES = 8192
+    suspend fun evictMissingEpisode(
+        rootGeneration: Long,
+        revision: Long,
+        sourceDir: String,
+        animeDir: String,
+        episodeDir: String,
+    ): Boolean {
+        val leaf = coordinator.snapshot(media).sources[sourceDir]?.titles?.get(animeDir)?.leaves?.get(episodeDir) ?: return false
+        return coordinator.evictIfMissing(media, OpenLookupResult.ConfirmedMissing(rootGeneration, revision, sourceDir, animeDir, leaf))
     }
 }
 
@@ -111,4 +170,4 @@ internal fun UniFile.videoFile(): UniFile? = listFiles().orEmpty().firstOrNull {
     it.isFile && it.extension?.lowercase() in VIDEO_EXTENSIONS && it.length() > 0
 }
 
-private val VIDEO_EXTENSIONS = setOf("mp4", "webm", "mkv", "avi", "mov", "flv", "m4v", "wmv", "ts")
+internal val VIDEO_EXTENSIONS = setOf("mp4", "webm", "mkv", "avi", "mov", "flv", "m4v", "wmv", "ts")

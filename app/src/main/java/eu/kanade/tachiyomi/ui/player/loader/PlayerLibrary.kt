@@ -35,6 +35,9 @@ internal data class PlayerLibrary(
 
     fun sourceOf(episode: Episode): AnimeSource = sources.getOrStub(ownerOf(episode).source)
 
+    suspend fun hostersFor(episode: Episode, downloads: PlayerDownloadBridge) =
+        EpisodeLoader.getHosters(episode, ownerOf(episode), sourceOf(episode), downloads, downloadedOnly)
+
     companion object {
         suspend fun load(
             animeId: Long,

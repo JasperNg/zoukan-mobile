@@ -7,10 +7,13 @@ import eu.kanade.tachiyomi.anime.source.AnimeSourceManager
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.data.download.index.IndexReadiness
+import eu.kanade.tachiyomi.data.download.index.OpenLookupResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -35,7 +38,6 @@ import tachiyomi.core.common.util.system.MemoryTier
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.source.local.entries.anime.LocalAnimeSource
 import tachiyomi.source.local.entries.anime.isLocal
-import tachiyomi.source.local.io.anime.AnimeFormat
 import tachiyomi.source.local.io.anime.LocalAnimeSourceFileSystem
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -54,6 +56,9 @@ class AnimeDownloadManager(
     private val local: LocalAnimeSourceFileSystem,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
+    val state get() = cache.state
+    val changes get() = cache.changes
+
     private val queue = MutableStateFlow<List<AnimeDownload>>(emptyList())
     val queueState = queue.asStateFlow()
     private val running = MutableStateFlow(false)
@@ -114,12 +119,14 @@ class AnimeDownloadManager(
         sources.isInitialized.first { it }
         val source = sources.get(anime.source) as? AnimeHttpSource ?: return@withContext false
         val allowFiller = preferences.downloadFillermarkedEpisodes().get()
-        val additions = episodes.asSequence()
+        val additions = episodes
             .filter { it.animeId == anime.id && (allowFiller || !it.fillermark) }
-            .filterNot { isEpisodeDownloaded(it.name, it.scanlator, anime.ogTitle, anime.source) }
+            .filterNot {
+                isEpisodeDownloaded(it.name, it.scanlator, anime.ogTitle, anime.source) &&
+                    openVideo(source, anime, it) !is OpenLookupResult.ConfirmedMissing
+            }
             .sortedByDescending { it.sourceOrder }
             .map { AnimeDownload(source, anime, it, alt, video).apply { status = State.QUEUE } }
-            .toList()
         if (additions.isEmpty()) return@withContext false
         val added = mutate { (it + additions).distinctBy { download -> download.episode.id } }
         if (autoStart) startDownloads()
@@ -231,14 +238,39 @@ class AnimeDownloadManager(
         for (id in ids) active[id]?.cancel()
     }
 
+    /** Probe exactly one episode on IO and retain its URI for playback. */
+    internal suspend fun openVideo(source: AnimeSource, anime: Anime, episode: Episode): OpenLookupResult<Video>? =
+        withContext(Dispatchers.IO) {
+            if (episode.animeId != anime.id) return@withContext null
+            if (source.isLocal()) return@withContext OpenLookupResult.Found(buildVideo(source, anime, episode))
+            val snapshot = state.value
+            val (sourceDir, animeDir) = cache.path(snapshot.index, anime)
+            val names = provider.getValidEpisodeDirNames(episode.name, episode.scanlator)
+            val leaf = snapshot.index.findLeaf(sourceDir, animeDir, names)
+            if (leaf == null && snapshot.readiness == IndexReadiness.READY) return@withContext null
+            when (val result = provider.openEpisode(snapshot, sourceDir, animeDir, names, leaf)) {
+                is OpenLookupResult.Found -> {
+                    if (state.value.rootGeneration != snapshot.rootGeneration) return@withContext null
+                    OpenLookupResult.Found(video(result.handle, episode))
+                }
+                is OpenLookupResult.ConfirmedMissing -> {
+                    cache.evictMissingEpisode(result.rootGeneration, result.revision, result.sourceDir, result.titleDir, result.leaf.name)
+                    result
+                }
+                is OpenLookupResult.Unavailable -> result
+            }
+        }
+
+    private fun video(uri: String, episode: Episode) =
+        Video(videoUrl = uri, videoTitle = episode.name, initialized = true).apply { status = Video.State.Ready }
+
     fun buildVideo(source: AnimeSource, anime: Anime, episode: Episode): Video {
         val file = if (source.isLocal()) {
             local.getEpisodeFile(episode.url)
         } else {
             provider.findEpisodeDir(episode.name, episode.scanlator, anime.ogTitle, source)?.videoFile()
         } ?: throw IOException("Downloaded anime video is unavailable")
-        return Video(videoUrl = file.uri.toString(), videoTitle = episode.name, initialized = true)
-            .apply { status = Video.State.Ready }
+        return video(file.uri.toString(), episode)
     }
 
     fun isEpisodeDownloaded(
@@ -251,11 +283,13 @@ class AnimeDownloadManager(
 
     fun getDownloadCount() = cache.getTotalDownloadCount()
 
-    fun getDownloadCount(anime: Anime) = if (anime.source == LocalAnimeSource.ID) {
-        local.getFilesInAnimeDirectory(anime.url).count(AnimeFormat::isSupported)
-    } else {
-        cache.getDownloadCount(anime)
-    }
+    fun getDownloadCount(anime: Anime) = cache.getDownloadCount(anime)
+
+    fun getDownloadedEpisodes(anime: Anime) = cache.getDownloadedEpisodes(anime)
+
+    fun getTotalDownloadCount() = cache.getTotalDownloadCount()
+
+    fun getTotalDownloadSize() = cache.getTotalDownloadSize()
 
     fun getDownloadSize() = cache.getDownloadSize()
 
@@ -282,29 +316,95 @@ class AnimeDownloadManager(
                 it.animeId == anime.id && (!protected || !it.seen) && (removeBookmarks || !it.bookmark)
             }
             cancelQueuedDownloads(selected.mapNotNull { getQueuedDownloadOrNull(it.id) })
-            val (directory, files) = provider.findEpisodeDirs(selected, anime, source)
-            files.forEach { it.delete() }
-            if (directory?.listFiles()?.isEmpty() == true) directory.delete()
-            cache.invalidateCache()
+            if (selected.isEmpty()) return@withContext
+            provider.mutationLock(source).withLock {
+                val generation = state.value.rootGeneration
+                val (_, files) = provider.findEpisodeDirs(selected, anime, source)
+                val removed = mutableSetOf<String>()
+                try {
+                    for (file in files) {
+                        val name = file.name ?: continue
+                        if (file.isDirectory && file.delete()) removed += name
+                    }
+                } finally {
+                    // Never remove a parent based on cached absence or a potentially partial provider listing.
+                    if (removed.isNotEmpty()) {
+                        withContext(NonCancellable) {
+                            cache.removeEpisodes(provider.getSourceDirName(source), provider.getAnimeDirName(anime.ogTitle), removed, generation)
+                        }
+                    }
+                }
+            }
         }
 
     fun deleteAnime(anime: Anime, source: AnimeSource, removeQueued: Boolean = true) = launchAction {
-        if (source.isLocal()) return@launchAction
+        removeAnime(anime, source, removeQueued)
+    }
+
+    suspend fun removeAnime(anime: Anime, source: AnimeSource, removeQueued: Boolean = true) = withContext(Dispatchers.IO) {
+        if (source.isLocal()) return@withContext
         restoreQueue()
         if (removeQueued) cancelQueuedDownloads(queue.value.filter { it.anime.id == anime.id })
-        provider.findAnimeDir(anime.ogTitle, source)?.delete()
-        cache.invalidateCache()
+        provider.mutationLock(source).withLock {
+            val generation = state.value.rootGeneration
+            val directory = provider.findAnimeDir(anime.ogTitle, source) ?: return@withContext
+            if (directory.isDirectory && directory.delete()) {
+                withContext(NonCancellable) {
+                    cache.removeAnime(provider.getSourceDirName(source), provider.getAnimeDirName(anime.ogTitle), generation)
+                }
+            }
+        }
     }
 
     fun renameSource(oldSource: AnimeSource, newSource: AnimeSource) {
-        provider.renameSource(oldSource, newSource)
-        cache.invalidateCache()
+        launchAction {
+            val old = provider.getSourceDirName(oldSource)
+            val new = provider.getSourceDirName(newSource)
+            provider.mutationLock(oldSource).withLock {
+                val generation = state.value.rootGeneration
+                if (old != new && provider.renameSource(oldSource, newSource)) {
+                    withContext(NonCancellable) {
+                        cache.renameSource(old, new, generation)
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun renameAnime(anime: Anime, newTitle: String) = withContext(Dispatchers.IO) {
+        if (anime.source == LocalAnimeSource.ID) return@withContext
+        val old = provider.getAnimeDirName(anime.ogTitle)
+        val new = provider.getAnimeDirName(newTitle)
+        if (old == new) return@withContext
+        val source = sources.getOrStub(anime.source)
+        provider.mutationLock(source).withLock {
+            val generation = state.value.rootGeneration
+            if (provider.renameAnime(source, anime, newTitle)) {
+                withContext(NonCancellable) {
+                    cache.renameAnime(provider.getSourceDirName(source), old, new, anime.id, generation)
+                }
+            }
+        }
     }
 
     suspend fun renameEpisode(source: AnimeSource, anime: Anime, oldEpisode: Episode, newEpisode: Episode) =
         withContext(Dispatchers.IO) {
-            provider.renameEpisode(source, anime, oldEpisode, newEpisode)
-            cache.invalidateCache()
+            if (source.isLocal()) return@withContext
+            provider.mutationLock(source).withLock {
+                val generation = state.value.rootGeneration
+                val (old, size) = provider.renameEpisode(source, anime, oldEpisode, newEpisode) ?: return@withContext
+                withContext(NonCancellable) {
+                    cache.renameEpisode(
+                        provider.getSourceDirName(source),
+                        provider.getAnimeDirName(anime.ogTitle),
+                        old,
+                        provider.getEpisodeDirName(newEpisode.name, newEpisode.scanlator),
+                        generation,
+                        size,
+                    )
+                }
+            }
+            Unit
         }
 
     fun statusFlow() = queueState.flatMapLatest { downloads ->

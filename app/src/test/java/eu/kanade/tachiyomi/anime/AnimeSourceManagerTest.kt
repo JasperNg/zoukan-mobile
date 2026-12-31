@@ -11,9 +11,11 @@ import io.kotest.matchers.types.shouldBeSameInstanceAs
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.anime.domain.source.model.StubSource
@@ -22,6 +24,26 @@ import tachiyomi.core.common.preference.InMemoryPreferenceStore.InMemoryPreferen
 import tachiyomi.source.local.entries.anime.LocalAnimeSource
 
 class AnimeSourceManagerTest {
+    @Test
+    fun `saved labels publish even while installed discovery is stalled`() = runTest {
+        val local = mockk<LocalAnimeSource> { every { id } returns LocalAnimeSource.ID }
+        val saved = MutableSharedFlow<List<StubSource>>()
+        val extensions = mockk<AnimeExtensionManager> {
+            every { isInitialized } returns MutableStateFlow(false)
+            every { getSourceData(18) } returns null
+        }
+        val repository = mockk<StubSourceRepository> { every { subscribeAll() } returns saved }
+        val manager = AndroidAnimeSourceManager(local, extensions, repository, mockk(), mockk(), { _, _ -> }, backgroundScope)
+        val labels = mutableListOf<String>()
+        backgroundScope.launch { manager.catalogueSources.collect { labels += manager.getOrStub(18).name } }
+        testScheduler.runCurrent()
+        saved.emit(listOf(StubSource(18, "en", "Saved")))
+        testScheduler.runCurrent()
+        labels shouldBe listOf("", "Saved")
+        manager.stubsLoaded.value shouldBe true
+        manager.isInitialized.value shouldBe false
+    }
+
     @Test
     fun `source discovery keeps local ID, remembers renamed sources and falls back to their stub on uninstall`() = runTest {
         val remote = mockk<AnimeHttpSource> {

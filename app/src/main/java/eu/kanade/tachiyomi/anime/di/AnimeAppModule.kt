@@ -1,7 +1,9 @@
 package eu.kanade.tachiyomi.anime.di
 
 import android.app.Application
+import androidx.core.net.toUri
 import app.cash.sqldelight.db.SqlDriver
+import com.hippo.unifile.UniFile
 import eu.kanade.domain.anime.track.AnimeTrackSync
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.anime.data.cache.AnimeBackgroundCache
@@ -29,6 +31,8 @@ import eu.kanade.tachiyomi.anime.preferences.AnimeSourcePreferences
 import eu.kanade.tachiyomi.anime.preferences.AnimeUpdatesPreferences
 import eu.kanade.tachiyomi.anime.source.AndroidAnimeSourceManager
 import eu.kanade.tachiyomi.anime.source.AnimeSourceManager
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexCoordinator
+import eu.kanade.tachiyomi.data.download.index.DownloadMedia
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.ui.player.AnimePlayerDownloads
 import eu.kanade.tachiyomi.ui.player.PlayerDownloadBridge
@@ -78,7 +82,10 @@ class AnimeAppModule(val app: Application) : InjektModule {
         addSingletonFactory { ExhPreferences(get<AnimePreferenceStore>()) }
         addSingletonFactory { StoragePreferences(get<AndroidStorageFolderProvider>(), get<AnimePreferenceStore>()) }
 
-        addSingletonFactory { AnimeStorageManager(get()) }
+        addSingletonFactory {
+            val state = get<DownloadIndexCoordinator>().state(DownloadMedia.ANIME)
+            AnimeStorageManager { UniFile.fromUri(app, state.value.rootUri.toUri()) }
+        }
         addSingletonFactory { LocalAnimeSourceFileSystem(get()) }
         addSingletonFactory { LocalAnimeCoverManager(app, get()) }
         addSingletonFactory { LocalAnimeBackgroundManager(app, get()) }
@@ -120,7 +127,7 @@ class AnimeAppModule(val app: Application) : InjektModule {
                 repository = get(),
                 preferences = get(),
                 mergedReferences = get(),
-                renameSource = { old, new -> get<AnimeDownloadProvider>().renameSource(old, new) },
+                renameSource = { old, new -> get<AnimeDownloadManager>().renameSource(old, new) },
                 scope = get<AnimeServiceScope>(),
             )
         }
@@ -148,7 +155,7 @@ class AnimeAppModule(val app: Application) : InjektModule {
         addSingletonFactory { AnimeCoverCache(app) }
         addSingletonFactory { AnimeBackgroundCache(app) }
         addSingletonFactory { AnimeDownloadProvider(app, get()) }
-        addSingletonFactory { AnimeDownloadCache(get(), get(), get(), get<AnimeServiceScope>()) }
+        addSingletonFactory { AnimeDownloadCache(get(), get(), get()) }
         addSingletonFactory { AnimeDownloadStore(get(), get(), get(), get()) }
         addSingletonFactory { AnimeTorrentResolver(app, get()) }
         addSingletonFactory { AnimeDownloader(app, get(), get(), get()) }

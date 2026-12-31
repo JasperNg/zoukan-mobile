@@ -15,6 +15,9 @@ import eu.kanade.tachiyomi.anime.preferences.AnimePreferenceStore
 import eu.kanade.tachiyomi.anime.source.AndroidAnimeSourceManager
 import eu.kanade.tachiyomi.anime.source.AnimeSourceManager
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexCoordinator
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexState
+import eu.kanade.tachiyomi.data.download.index.DownloadMedia
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.network.NetworkHelper
 import io.kotest.matchers.shouldBe
@@ -23,6 +26,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
@@ -53,10 +57,16 @@ class AnimeModulesTest {
             val app = mockk<Application> { every { getExternalFilesDir(null) } returns dir }
             val mangaDriver = mockk<SqlDriver>()
             val animeDriver = mockk<SqlDriver>()
+            val indexState = MutableStateFlow(DownloadIndexState("file:///base", 0))
+            val coordinator = mockk<DownloadIndexCoordinator> {
+                every { state(DownloadMedia.ANIME) } returns indexState
+                every { restore(DownloadMedia.ANIME) } returns mockk()
+            }
             val recording = RecordingRegistrar()
             val previous = Injekt
             val scope = InjektScope(recording).apply {
                 addSingleton(app)
+                addSingleton(coordinator)
                 addSingleton(mangaDriver)
                 addSingleton<PreferenceStore>(InMemoryPreferenceStore())
                 addSingleton(mockk<TrackerManager>())
@@ -91,6 +101,8 @@ class AnimeModulesTest {
                     for (type in recording.registered) {
                         scope.getInstance<Any>(type) shouldBeSameInstanceAs scope.getInstance<Any>(type)
                     }
+                    scope.get<AnimeDownloadManager>().state shouldBeSameInstanceAs indexState
+                    verify(exactly = 1) { coordinator.restore(DownloadMedia.ANIME) }
                     scope.get<SqlDriver>() shouldBeSameInstanceAs mangaDriver
                     scope.get<AnimeDatabase>()
                     verify(exactly = 1) { AnimeDatabaseFactory.createDriver(app, "tachiyomi.anime.db") }

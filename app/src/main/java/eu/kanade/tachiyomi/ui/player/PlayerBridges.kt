@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.anime.data.download.AnimeDownloadManager
 import eu.kanade.tachiyomi.anime.preferences.AnimeDownloadPreferences
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Video
+import eu.kanade.tachiyomi.data.download.index.OpenLookupResult
 import tachiyomi.anime.domain.anime.model.Anime
 import tachiyomi.anime.domain.episode.interactor.GetEpisodesByAnimeId
 import tachiyomi.anime.domain.episode.model.Episode
@@ -19,6 +20,8 @@ interface PlayerDownloadBridge {
     suspend fun isEpisodeDownloaded(anime: Anime, episode: Episode): Boolean = false
 
     suspend fun buildLocalVideo(source: AnimeSource, anime: Anime, episode: Episode): Video? = null
+
+    suspend fun confirmedMissing(source: AnimeSource, anime: Anime, episode: Episode): Boolean = false
 
     suspend fun deleteEpisodeIfNeeded(anime: Anime, episode: Episode) {}
 
@@ -38,18 +41,24 @@ internal class AnimePlayerDownloads(
     private val downloads by downloads
     private val episodes by episodes
 
-    override suspend fun isEpisodeDownloaded(anime: Anime, episode: Episode) = withIOContext {
+    override suspend fun isEpisodeDownloaded(anime: Anime, episode: Episode) =
         downloads.isEpisodeDownloaded(episode.name, episode.scanlator, anime.ogTitle, anime.source)
-    }
 
-    override suspend fun buildLocalVideo(source: AnimeSource, anime: Anime, episode: Episode): Video? = withIOContext {
+    private suspend fun lookup(source: AnimeSource, anime: Anime, episode: Episode) = withIOContext {
         try {
-            downloads.buildVideo(source, anime, episode)
+            downloads.openVideo(source, anime, episode)
         } catch (_: IOException) {
-            // A file may disappear after it was indexed. Let EpisodeLoader decide whether streaming is allowed.
+            null
+        } catch (_: SecurityException) {
             null
         }
     }
+
+    override suspend fun buildLocalVideo(source: AnimeSource, anime: Anime, episode: Episode): Video? =
+        (lookup(source, anime, episode) as? OpenLookupResult.Found)?.handle
+
+    override suspend fun confirmedMissing(source: AnimeSource, anime: Anime, episode: Episode) =
+        lookup(source, anime, episode) is OpenLookupResult.ConfirmedMissing
 
     override suspend fun deleteEpisodeIfNeeded(anime: Anime, episode: Episode) {
         val slots = preferences.removeAfterReadSlots().get()
