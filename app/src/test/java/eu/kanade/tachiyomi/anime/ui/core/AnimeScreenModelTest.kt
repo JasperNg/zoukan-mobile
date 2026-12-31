@@ -11,6 +11,7 @@ import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.tachiyomi.anime.data.download.AnimeDownloadManager
 import eu.kanade.tachiyomi.anime.data.download.model.AnimeDownload
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeDetailData
+import eu.kanade.tachiyomi.anime.ui.detail.AnimeDetailSource
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeDetails
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeEdits
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeInfoDraft
@@ -18,6 +19,7 @@ import eu.kanade.tachiyomi.anime.ui.detail.EpisodeActions
 import eu.kanade.tachiyomi.anime.ui.detail.EpisodeBatchAction
 import eu.kanade.tachiyomi.anime.ui.detail.EpisodeFilter
 import eu.kanade.tachiyomi.anime.ui.detail.migrationEpisodeUpdates
+import eu.kanade.tachiyomi.anime.ui.detail.needsDownloads
 import eu.kanade.tachiyomi.anime.ui.detail.visibleEpisodes
 import eu.kanade.tachiyomi.animesource.model.FetchType
 import exh.source.MERGED_SOURCE_ID
@@ -29,10 +31,13 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.anime.domain.anime.interactor.GetAnime
 import tachiyomi.anime.domain.anime.model.Anime
+import tachiyomi.anime.domain.chapter.repository.ChapterRepository
 import tachiyomi.anime.domain.episode.interactor.GetEpisode
 import tachiyomi.anime.domain.episode.interactor.UpdateEpisode
 import tachiyomi.anime.domain.episode.model.Episode
@@ -56,6 +61,56 @@ class AnimeScreenModelTest {
         ogStatus = 1,
         chapterFlags = Anime.EPISODE_SORTING_NUMBER or Anime.EPISODE_SORT_ASC,
     )
+
+    @Test
+    fun `include and exclude filters both need a ready index`() {
+        anime.needsDownloads(false) shouldBe false
+        anime.needsDownloads(true) shouldBe true
+        for (filter in listOf(TriState.ENABLED_IS, TriState.ENABLED_NOT)) {
+            anime.copy(chapterFlags = EpisodeFilter.Downloaded.flag(filter)).needsDownloads(false) shouldBe true
+        }
+    }
+
+    @Test
+    fun `batch deletion trusts completed removal without querying storage again`() = runTest {
+        val downloads = mockk<AnimeDownloadManager>(relaxUnitFun = true)
+        every { downloads.queueState } returns MutableStateFlow(emptyList())
+        val get = mockk<GetEpisode>()
+        val titles = mockk<GetAnime>()
+        coEvery { get.await(any()) } answers { episode(firstArg()) }
+        coEvery { titles.await(42L) } returns anime
+        val actions = EpisodeActions(downloads, titles, get, mockk())
+        actions.applySelection(setOf(1L, 2L), EpisodeBatchAction.Delete) shouldBe true
+        coVerify(exactly = 2) { downloads.removeEpisodes(any(), anime) }
+        verify(exactly = 0) { downloads.isEpisodeDownloaded(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `episode detail reuses the header flow and never subscribes to seasons`() = runTest {
+        val manga = mockk<MangaRepository>()
+        val chapters = mockk<ChapterRepository>()
+        val rows = listOf(episode(1))
+        coEvery { chapters.getChapterByMangaIdAsFlow(anime.id, false) } returns flowOf(rows)
+        val source = AnimeDetailSource(
+            sources = mockk(),
+            getAnime = GetAnime(manga),
+            mangaRepository = manga,
+            chapterRepository = chapters,
+            getSeasons = mockk(),
+            mergedAnime = mockk(),
+            mergedReferences = mockk(),
+            mergedEpisodes = mockk(),
+            updateAnime = mockk(),
+            syncEpisodes = mockk(),
+            syncSeasons = mockk(),
+            preferences = mockk(),
+            fetchInterval = mockk(),
+            torrents = mockk(),
+        )
+        source.observe(anime, flowOf(anime)).first().episodes shouldBe rows
+        coVerify(exactly = 0) { manga.getMangaByIdAsFlow(any()) }
+        verify(exactly = 0) { manga.getAnimeSeasonsByIdAsFlow(any()) }
+    }
 
     private fun episode(id: Long) = Episode.create().copy(id = id, mangaId = anime.id, chapterNumber = id.toDouble())
 

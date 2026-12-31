@@ -4,9 +4,14 @@ import eu.kanade.domain.anime.interactor.SetAnimeSeenStatus
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.tachiyomi.anime.data.download.AnimeDownloadManager
 import eu.kanade.tachiyomi.anime.data.download.model.AnimeDownload
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.update
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexCoordinator
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexState
+import eu.kanade.tachiyomi.data.download.index.DownloadMedia
+import eu.kanade.tachiyomi.data.download.index.IndexReadiness
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import tachiyomi.anime.domain.anime.interactor.GetAnime
@@ -18,6 +23,15 @@ import tachiyomi.anime.domain.episode.model.EpisodeUpdate
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
+internal fun animeDownloadCoordinator(): DownloadIndexCoordinator? =
+    Injekt.getInstanceOrNull(DownloadIndexCoordinator::class.java)
+
+// A missing coordinator is the legacy/test configuration. A restoring index is never an empty index.
+internal fun DownloadIndexCoordinator?.animeRevisions(): Flow<DownloadIndexState?> =
+    this?.state(DownloadMedia.ANIME)?.distinctUntilChangedBy { it.revision to it.readiness } ?: flowOf(null)
+
+internal val DownloadIndexState?.downloadsReady get() = this == null || readiness == IndexReadiness.READY
+
 internal enum class EpisodeBatchAction { Seen, Unseen, Bookmark, Unbookmark, Fillermark, Unfillermark, Download, Delete }
 
 /** Both the detail page and grouped updates act on the episode's owning source, including merged entries. */
@@ -28,9 +42,8 @@ internal class EpisodeActions(
     private val seenStatus: SetAnimeSeenStatus = Injekt.get(),
     private val updateEpisode: UpdateEpisode? = null,
 ) {
-    private val changes = MutableStateFlow(0)
     private val seenLock = Mutex()
-    val queue = combine(downloads.queueState, changes) { items, _ -> items.associateBy { it.episode.id } }
+    val queue = downloads.queueState.map { items -> items.associateBy { it.episode.id } }
 
     fun isDownloaded(anime: Anime, episode: Episode) =
         isDownloaded(anime.ogTitle, anime.source, episode.name, episode.scanlator)
@@ -41,7 +54,6 @@ internal class EpisodeActions(
     suspend fun toggleSeen(episodeId: Long) = seenLock.withLock {
         val episode = requireNotNull(getEpisode.await(episodeId))
         seenStatus.await(!episode.seen, episode).throwOnError()
-        invalidate()
     }
 
     suspend fun applySelection(ids: Set<Long>, action: EpisodeBatchAction): Boolean {
@@ -49,7 +61,6 @@ internal class EpisodeActions(
             EpisodeBatchAction.Seen, EpisodeBatchAction.Unseen -> seenLock.withLock {
                 val episodes = ids.mapNotNull { getEpisode.await(it) }
                 seenStatus.await(action == EpisodeBatchAction.Seen, *episodes.toTypedArray()).throwOnError()
-                invalidate()
             }
             EpisodeBatchAction.Bookmark, EpisodeBatchAction.Unbookmark -> {
                 (updateEpisode ?: Injekt.get()).awaitAll(
@@ -90,14 +101,10 @@ internal class EpisodeActions(
                     return downloads.enqueue(anime, listOf(episode))
                 }
                 downloads.removeEpisodes(listOf(episode), anime)
-                invalidate()
-                return !isDownloaded(anime, episode)
             }
         }
         return true
     }
-
-    fun invalidate() = changes.update { it + 1 }
 }
 
 internal fun SetAnimeSeenStatus.Result.throwOnError() {

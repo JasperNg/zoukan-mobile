@@ -20,10 +20,12 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.anime.domain.anime.interactor.GetAnime
 import tachiyomi.anime.domain.anime.model.Anime
 import tachiyomi.anime.domain.chapter.interactor.GetMergedChaptersByMangaId
+import tachiyomi.anime.domain.chapter.repository.ChapterRepository
 import tachiyomi.anime.domain.manga.interactor.FetchInterval
 import tachiyomi.anime.domain.manga.interactor.GetMangaWithChaptersAndSeasons
 import tachiyomi.anime.domain.manga.interactor.GetMergedMangaById
 import tachiyomi.anime.domain.manga.interactor.GetMergedReferencesById
+import tachiyomi.anime.domain.manga.repository.MangaRepository
 import tachiyomi.anime.domain.season.interactor.GetAnimeSeasonsByParentId
 import tachiyomi.anime.domain.season.service.getSeasonSortComparator
 import tachiyomi.anime.domain.season.service.seasonSortAlphabetically
@@ -38,7 +40,8 @@ internal fun AnimeSourceManager.webViewHeaders(sourceId: Long): Map<String, Stri
 internal class AnimeDetailSource(
     val sources: AnimeSourceManager = Injekt.get(),
     private val getAnime: GetAnime = Injekt.get(),
-    private val getDetails: GetMangaWithChaptersAndSeasons = Injekt.get(),
+    private val mangaRepository: MangaRepository = Injekt.get(),
+    private val chapterRepository: ChapterRepository = Injekt.get(),
     private val getSeasons: GetAnimeSeasonsByParentId = Injekt.get(),
     private val mergedAnime: GetMergedMangaById = Injekt.get(),
     private val mergedReferences: GetMergedReferencesById = Injekt.get(),
@@ -50,11 +53,11 @@ internal class AnimeDetailSource(
     private val fetchInterval: FetchInterval = Injekt.get(),
     private val torrents: AnimeTorrentResolver = Injekt.get(),
 ) {
-    suspend fun observe(initial: Anime): Flow<AnimeDetailData> {
+    suspend fun observe(initial: Anime, titles: Flow<Anime>): Flow<AnimeDetailData> {
         val id = initial.id
         if (initial.source == MERGED_SOURCE_ID) {
             return combine(
-                getAnime.subscribe(id),
+                titles,
                 mergedEpisodes.subscribe(id),
                 mergedAnime.subscribe(id),
                 mergedReferences.subscribe(id),
@@ -62,7 +65,11 @@ internal class AnimeDetailSource(
                 AnimeDetailData(anime, episodes, emptyList(), children.associateBy { it.id }, references)
             }
         }
-        return getDetails.subscribe(id).map { (anime, episodes, seasons) ->
+        // The interactor owns fetch-type switches. Reuse the live title that already supplied the header.
+        val repository = object : MangaRepository by mangaRepository {
+            override suspend fun getMangaByIdAsFlow(id: Long) = titles
+        }
+        return GetMangaWithChaptersAndSeasons(repository, chapterRepository).subscribe(id).map { (anime, episodes, seasons) ->
             val comparator = getSeasonSortComparator(anime)
                 .let { if (anime.seasonSortDescending()) it.reversed() else it }
                 .thenComparator(seasonSortAlphabetically)

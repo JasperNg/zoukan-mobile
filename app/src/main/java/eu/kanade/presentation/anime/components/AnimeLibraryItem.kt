@@ -1,5 +1,6 @@
 package eu.kanade.presentation.anime.components
 
+import android.util.LruCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -24,7 +25,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -32,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
@@ -49,6 +52,9 @@ import androidx.core.graphics.drawable.toBitmap
 import eu.kanade.presentation.library.components.GRID_SELECTED_COVER_ALPHA
 import eu.kanade.presentation.library.components.LanguageBadge
 import eu.kanade.tachiyomi.anime.extension.AnimeExtensionManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import tachiyomi.anime.domain.anime.model.Anime
 import tachiyomi.anime.domain.library.model.LibraryDisplayMode
 import tachiyomi.i18n.MR
@@ -204,6 +210,25 @@ internal fun AnimeLibraryEntry(
     ) { AnimeCover(anime, it) }
 }
 
+private val iconConversionLock = Any()
+private val sourceIcons = LruCache<Long, ImageBitmap>(48)
+
+@Composable
+private fun sourceIcon(sourceId: Long): ImageBitmap? = key(sourceId) {
+    produceState<ImageBitmap?>(sourceIcons.get(sourceId)) {
+        if (value != null) return@produceState
+        value = withContext(Dispatchers.Default) {
+            val extensions = Injekt.get<AnimeExtensionManager>()
+            extensions.isInitialized.first { it }
+            // Shared drawables mutate their bounds during conversion.
+            synchronized(iconConversionLock) {
+                sourceIcons.get(sourceId) ?: extensions.getAppIconForSource(sourceId)
+                    ?.toBitmap(48, 48)?.asImageBitmap()?.also { sourceIcons.put(sourceId, it) }
+            }
+        }
+    }.value
+}
+
 @Composable
 private fun AnimeBadgeGroup(sourceId: Long, badges: AnimeBadges) {
     val colors = MaterialTheme.colorScheme
@@ -229,9 +254,7 @@ private fun AnimeBadgeGroup(sourceId: Long, badges: AnimeBadges) {
         val local = sourceId == LocalAnimeSource.ID
         LanguageBadge(local, badges.language)
         if (badges.source.isNotBlank()) {
-            val icon = remember(sourceId) {
-                Injekt.get<AnimeExtensionManager>().getAppIconForSource(sourceId)?.toBitmap(48, 48)?.asImageBitmap()
-            }
+            val icon = sourceIcon(sourceId)
             val modifier = Modifier.semantics { contentDescription = badges.source }
             if (icon != null) {
                 Badge(imageBitmap = icon, modifier = modifier.scale(1.3f).height(18.dp))

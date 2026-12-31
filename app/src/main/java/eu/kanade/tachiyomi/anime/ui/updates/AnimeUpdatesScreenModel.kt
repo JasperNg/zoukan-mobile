@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.anime.ui.updates
 
+import eu.kanade.domain.anime.interactor.GetAnimeDownloadOwners
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.util.ioCoroutineScope
 import eu.kanade.tachiyomi.anime.data.download.model.AnimeDownload
@@ -8,12 +9,16 @@ import eu.kanade.tachiyomi.anime.ui.detail.AnimeLoadObserver
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeStateScreenModel
 import eu.kanade.tachiyomi.anime.ui.detail.EpisodeActions
 import eu.kanade.tachiyomi.anime.ui.detail.EpisodeBatchAction
+import eu.kanade.tachiyomi.anime.ui.detail.animeDownloadCoordinator
+import eu.kanade.tachiyomi.anime.ui.detail.animeRevisions
+import eu.kanade.tachiyomi.anime.ui.detail.downloadsReady
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexCoordinator
 import exh.source.MERGED_SOURCE_ID
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.onEmpty
 import kotlinx.coroutines.flow.update
-import tachiyomi.anime.domain.anime.interactor.GetAnime
-import tachiyomi.anime.domain.episode.interactor.GetEpisode
+import kotlinx.coroutines.launch
 import tachiyomi.anime.domain.updates.interactor.GetUpdates
 import tachiyomi.anime.domain.updates.model.UpdatesWithRelations
 import tachiyomi.i18n.MR
@@ -27,8 +32,8 @@ import java.time.ZonedDateTime
 internal class AnimeUpdatesScreenModel(
     getUpdates: GetUpdates = Injekt.get(),
     private val actions: EpisodeActions = EpisodeActions(),
-    private val getEpisode: GetEpisode = Injekt.get(),
-    private val getAnime: GetAnime = Injekt.get(),
+    private val owners: GetAnimeDownloadOwners = Injekt.get(),
+    private val coordinator: DownloadIndexCoordinator? = animeDownloadCoordinator(),
     private val preferences: AnimeLibraryPreferences = Injekt.get(),
 ) : AnimeStateScreenModel<AnimeUpdatesScreenModel.State>(State()) {
     data class State(
@@ -57,29 +62,35 @@ internal class AnimeUpdatesScreenModel(
             bookmarked = null,
             hideExcludedScanlators = false,
         ).onEmpty { emit(emptyList()) }
-        combine(updates, actions.queue) { items, queue ->
-            val recent = items.filter { it.dateFetch >= cutoff }
-            val downloaded = recent.filter { isDownloaded(it) }.mapTo(mutableSetOf()) { it.episodeId }
-            State(loading = false, days = groupUpdates(recent), queue = queue, downloaded = downloaded)
-        }.collect { result ->
-            mutableState.update { result.copy(expanded = it.expanded) }
+        coroutineScope {
+            launch {
+                actions.queue.collect { queue -> mutableState.update { it.copy(queue = queue) } }
+            }
+            updates.collectLatest { items ->
+                val recent = items.filter { it.dateFetch >= cutoff }
+                val days = groupUpdates(recent)
+                val ids = recent.mapTo(hashSetOf()) { it.episodeId }
+                mutableState.update {
+                    it.copy(loading = false, days = days, downloaded = it.downloaded.intersect(ids))
+                }
+                if (recent.isEmpty()) return@collectLatest
+                val lookup = recent.downloadLookup(owners)
+                coordinator.animeRevisions().collect { index ->
+                    val downloaded = if (index.downloadsReady) {
+                        lookup.filter { actions.isDownloaded(it.title, it.source, it.name, it.scanlator) }.mapTo(hashSetOf()) { it.id }
+                    } else {
+                        emptySet()
+                    }
+                    mutableState.update { it.copy(downloaded = downloaded) }
+                }
+            }
         }
     }
 
     fun retry() = observer.retry()
 
-    private suspend fun isDownloaded(update: UpdatesWithRelations): Boolean {
-        if (update.sourceId != MERGED_SOURCE_ID) {
-            return actions.isDownloaded(update.ogMangaTitle, update.sourceId, update.chapterName, update.scanlator)
-        }
-        val episode = getEpisode.await(update.episodeId) ?: return false
-        val owner = getAnime.await(episode.animeId) ?: return false
-        return actions.isDownloaded(owner, episode)
-    }
-
     fun shown() {
         preferences.newUpdatesCount().set(0)
-        actions.invalidate()
     }
 
     fun toggleGroup(key: String) {
@@ -113,5 +124,22 @@ internal class AnimeUpdatesScreenModel(
                     Group(day, animeId, unseen.sortedBy { it.dateFetch } + seen)
                 }
             }
+    }
+}
+
+internal data class EpisodeDownloadLookup(val id: Long, val title: String, val source: Long, val name: String, val scanlator: String?)
+
+internal suspend fun List<UpdatesWithRelations>.downloadLookup(owners: GetAnimeDownloadOwners): List<EpisodeDownloadLookup> {
+    val mergedIds = filter { it.sourceId == MERGED_SOURCE_ID }.mapTo(mutableSetOf()) { it.episodeId }
+    val byEpisode = if (mergedIds.isEmpty()) emptyMap() else owners.awaitForEpisodes(mergedIds)
+    return distinctBy { it.episodeId }.mapNotNull { row ->
+        val owner = if (row.sourceId == MERGED_SOURCE_ID) byEpisode[row.episodeId] ?: return@mapNotNull null else null
+        EpisodeDownloadLookup(
+            row.episodeId,
+            owner?.ogTitle ?: row.ogMangaTitle,
+            owner?.source ?: row.sourceId,
+            row.chapterName,
+            row.scanlator,
+        )
     }
 }

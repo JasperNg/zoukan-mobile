@@ -11,7 +11,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.palette.graphics.Palette
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -74,10 +73,6 @@ data class AnimeScreen(val animeId: Long, val fromSource: Boolean = false) : Scr
         } else {
             null
         }
-        LifecycleResumeEffect(model) {
-            model.invalidateDownloads()
-            onPauseOrDispose { }
-        }
 
         var dialog by rememberSaveable { mutableStateOf<DetailAction?>(null) }
         val dismiss = { dialog = null }
@@ -95,7 +90,7 @@ data class AnimeScreen(val animeId: Long, val fromSource: Boolean = false) : Scr
                 snackbarHost = rememberAnimeSnackbar(model),
                 onBack = { navigator.pop() },
                 onCover = onCover,
-                onRefresh = { if (anime == null) model.load() else model.refresh() },
+                onRefresh = { if (anime == null || state.observationFailed) model.load() else model.refresh() },
                 onAction = { action ->
                     when (action) {
                         DetailAction.Favorite -> if (anime?.favorite == true) {

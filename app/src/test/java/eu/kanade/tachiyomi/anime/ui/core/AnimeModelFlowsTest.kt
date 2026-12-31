@@ -5,6 +5,8 @@ import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.ScreenModelStore
 import cafe.adriel.voyager.core.screen.Screen
+import eu.kanade.domain.anime.interactor.AnimeDownloadOwner
+import eu.kanade.domain.anime.interactor.GetAnimeDownloadOwners
 import eu.kanade.domain.anime.track.AnimeTrackSync
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.anime.data.download.AnimeDownloadManager
@@ -29,13 +31,20 @@ import eu.kanade.tachiyomi.anime.ui.library.AnimeLibraryScreenModel
 import eu.kanade.tachiyomi.anime.ui.updates.AnimeUpdatesScreenModel
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.AnimeSource
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexCoordinator
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexState
+import eu.kanade.tachiyomi.data.download.index.DownloadMedia
+import eu.kanade.tachiyomi.data.download.index.IndexReadiness
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import exh.source.MERGED_SOURCE_ID
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -119,11 +128,16 @@ class AnimeModelFlowsTest {
             every { subscribe(any(), null, null, null, false) } throws IOException("offline") andThen flowOf(emptyList())
         }
         val actions = mockk<EpisodeActions> { every { queue } returns flowOf(emptyMap()) }
-        withModel({ AnimeUpdatesScreenModel(updates, actions, mockk(), mockk(), mockk()) }) { model ->
+        withModel({ AnimeUpdatesScreenModel(updates, actions, mockk(), coordinator, mockk()) }) { model ->
             model.state.first { !it.loading }.loadError shouldBe "offline"
             model.retry()
             model.state.first { !it.loading && it.loadError == null }.days.isEmpty() shouldBe true
         }
+    }
+
+    private val index = MutableStateFlow(DownloadIndexState("root", 1))
+    private val coordinator = mockk<DownloadIndexCoordinator> {
+        every { state(DownloadMedia.ANIME) } returns index
     }
 
     private val anime = Anime.create().copy(
@@ -141,6 +155,7 @@ class AnimeModelFlowsTest {
     // The flow property and the snapshot method share the JVM name getCatalogueSources.
     // Keep a real getter here so a mocking framework cannot mix their return types.
     private val sources = object : AnimeSourceManager by mockk<AnimeSourceManager>() {
+        override val isInitialized = MutableStateFlow(false)
         override val catalogueSources = flowOf(emptyList<AnimeCatalogueSource>())
 
         override fun getOrStub(sourceKey: Long) = StubSource(sourceKey, "en", "Source")
@@ -170,7 +185,8 @@ class AnimeModelFlowsTest {
         val library = mockk<GetLibraryManga> {
             every { subscribe() } throws IOException("offline") andThen flowOf(listOf(row, other))
         }
-        val tracks = mockk<GetTracksPerManga> { every { subscribe() } returns flowOf(emptyMap()) }
+        val tracks = mockk<GetTracksPerManga>()
+        val owners = mockk<GetAnimeDownloadOwners>()
         val downloads = mockk<AnimeDownloadManager> { every { queueState } returns MutableStateFlow(emptyList()) }
         withModel({
             AnimeLibraryScreenModel(
@@ -191,6 +207,8 @@ class AnimeModelFlowsTest {
                 updateAnime = mockk(),
                 base = base,
                 preferences = pref,
+                coordinator = coordinator,
+                owners = owners,
             )
         }) { model ->
             model.state.first { !it.loading }.loadError shouldBe "offline"
@@ -210,6 +228,31 @@ class AnimeModelFlowsTest {
             model.state.first { it.pages.isEmpty() }.options.filtered shouldBe true
             model.clearFilters()
             model.state.first { it.pages.isNotEmpty() }.options.filtered shouldBe false
+            verify(exactly = 0) {
+                tracks.subscribe()
+                downloads.queueState
+                downloads.getDownloadCount(any())
+                coordinator.state(any())
+            }
+            pref.downloadBadge().set(true)
+            model.state.first { !it.loading && it.pages.isNotEmpty() }.pages.single().items.single().downloads shouldBe 0
+            base.downloadedOnly.set(true)
+            val pending = model.state.first { it.options.downloadedOnly }
+            pending.loading shouldBe true
+            pending.pages shouldBe emptyList()
+            model.setFilter(AnimeLibraryFilter.Downloaded, TriState.ENABLED_NOT)
+            base.downloadedOnly.set(false)
+            model.state.first { !it.options.downloadedOnly && it.options.requiresDownloads }.pages shouldBe emptyList()
+            every { downloads.getDownloadCount(any()) } answers { if (firstArg<Anime>().id == 7L) 1 else 0 }
+            index.value = index.value.copy(readiness = IndexReadiness.READY, revision = 1)
+            model.state.first { !it.loading }.pages shouldBe emptyList()
+            base.downloadedOnly.set(true)
+            model.state.first { it.options.downloadedOnly && !it.loading }.pages.single().items.single().id shouldBe 7L
+            verify(exactly = 2) { downloads.getDownloadCount(any()) }
+            coVerify(exactly = 0) {
+                owners.awaitForMergedParents(any())
+                owners.awaitForSeasonParents(any())
+            }
         }
     }
 
@@ -221,17 +264,20 @@ class AnimeModelFlowsTest {
         val source = mockk<AnimeDetailSource>()
         every { source.sources } returns sources
         every { source.url(any()) } returns null
-        coEvery { source.observe(anime) } returns data
+        val rows = MutableSharedFlow<AnimeDetailData>(replay = 1)
+        coEvery { source.observe(anime, any()) } returns rows
         val actions = mockk<EpisodeActions> {
             every { queue } returns flowOf(emptyMap())
             every { isDownloaded(any(), any()) } returns false
             coEvery { toggleSeen(1) } returns Unit
         }
         val repository = mockk<MangaRepository> {
+            coEvery { getMangaByIdAsFlow(7) } returns flowOf(anime)
             coEvery { getMangaById(7) } answers { data.value.anime }
             coEvery { update(any()) } answers {
                 val flags = requireNotNull(firstArg<AnimeUpdate>().chapterFlags)
                 data.value = data.value.copy(anime = anime.copy(chapterFlags = flags))
+                rows.tryEmit(data.value)
                 true
             }
         }
@@ -255,13 +301,20 @@ class AnimeModelFlowsTest {
                 defaultEpisodes = mockk(),
                 defaultSeasons = mockk(),
                 preferences = prefs,
+                coordinator = coordinator,
                 base = base,
                 actions = actions,
                 edits = mockk(),
                 networkToLocal = mockk(),
             )
         }) { model ->
-            val ready = model.state.first { !it.loading && it.memberships.isNotEmpty() }
+            val header = model.state.first { !it.loading && it.details != null }
+            header.details?.anime shouldBe anime
+            header.details?.listPending shouldBe true
+            coVerify(exactly = 0) { repository.getMangaById(any()) }
+            coVerify(exactly = 1) { repository.getMangaByIdAsFlow(7) }
+            rows.emit(data.value)
+            val ready = model.state.first { it.details?.listPending == false && it.memberships.isNotEmpty() }
             ready.categories shouldBe categories.take(1)
             ready.memberships shouldBe listOf(1L, 2L)
             model.defaultCategoryChanges() shouldBe null
@@ -270,6 +323,17 @@ class AnimeModelFlowsTest {
             prefs.defaultCategory().set(0)
             model.defaultCategoryChanges() shouldBe mapOf(1L to false)
             ready.details?.episodes shouldBe listOf(ep1, ep2)
+            verify(exactly = 0) { actions.isDownloaded(any(), any()) }
+            base.downloadedOnly.set(true)
+            val pending = model.state.first { it.details?.downloadedOnly == true }
+            pending.details?.episodes shouldBe emptyList()
+            pending.details?.next shouldBe null
+            pending.details?.listPending shouldBe true
+            every { actions.isDownloaded(anime, ep1) } returns true
+            index.value = index.value.copy(readiness = IndexReadiness.READY, revision = 1)
+            model.state.first { it.details?.listPending == false }.details?.episodes shouldBe listOf(ep1)
+            base.downloadedOnly.set(false)
+            model.state.first { it.details?.downloadedOnly == false }
             model.display(Anime.EPISODE_DISPLAY_NUMBER).join()
             model.filter(EpisodeFilter.Unseen, TriState.ENABLED_IS).join()
             model.sort(Anime.EPISODE_SORTING_NUMBER).join()
@@ -326,12 +390,12 @@ class AnimeModelFlowsTest {
     }
 
     @Test
-    fun `a queue refresh does not collapse an expanded updates group`() {
+    fun `updates render before restoration and queue or resume changes preserve groups without rechecking downloads`() {
         val now = System.currentTimeMillis()
         val entry = mockk<UpdatesWithRelations> {
             every { animeId } returns 7L
             every { episodeId } returns 11L
-            every { sourceId } returns 20L
+            every { sourceId } returns MERGED_SOURCE_ID
             every { dateFetch } returns now
             every { ogMangaTitle } returns "Horizon"
             every { chapterName } returns "Beginning"
@@ -344,13 +408,24 @@ class AnimeModelFlowsTest {
         }
         val actions = mockk<EpisodeActions> {
             every { queue } returns downloadQueue
-            every { isDownloaded("Horizon", 20, "Beginning", null) } returnsMany listOf(false, true)
+            every { isDownloaded("Owner", 20, "Beginning", null) } returns true
         }
-        withModel({ AnimeUpdatesScreenModel(getUpdates, actions, mockk(), mockk(), mockk()) }) { model ->
+        val owners = mockk<GetAnimeDownloadOwners> {
+            coEvery { awaitForEpisodes(setOf(11L)) } returns mapOf(11L to AnimeDownloadOwner(8, 20, "Owner"))
+        }
+        val prefs = mockk<AnimeLibraryPreferences> { every { newUpdatesCount() } returns preference(1) }
+        withModel({ AnimeUpdatesScreenModel(getUpdates, actions, owners, coordinator, prefs) }) { model ->
             val group = model.state.first { !it.loading }.days.values.single().single()
             model.toggleGroup(group.key)
-            downloadQueue.value = mapOf(entry.episodeId to mockk())
+            verify(exactly = 0) { actions.isDownloaded(any(), any(), any(), any()) }
+            index.value = index.value.copy(readiness = IndexReadiness.READY, revision = 1)
             model.state.first { it.downloaded.isNotEmpty() }.expanded shouldBe setOf(group.key)
+            model.shown()
+            model.shown()
+            downloadQueue.value = mapOf(entry.episodeId to mockk())
+            model.state.first { it.queue.isNotEmpty() }.expanded shouldBe setOf(group.key)
+            verify(exactly = 1) { actions.isDownloaded("Owner", 20, "Beginning", null) }
+            coVerify(exactly = 1) { owners.awaitForEpisodes(any()) }
             model.toggleGroup(group.key)
             model.state.value.expanded.isEmpty() shouldBe true
         }

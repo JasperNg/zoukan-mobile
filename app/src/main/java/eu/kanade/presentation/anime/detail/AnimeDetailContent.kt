@@ -29,6 +29,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -122,7 +123,9 @@ internal fun AnimeDetailContent(
         }
     }
     BackHandler(selection.active, selection::clear)
-    LaunchedEffect(targets) { selection.retain(targets) }
+    LaunchedEffect(targets, details?.listPending) {
+        if (details?.listPending == false) selection.retain(targets)
+    }
     Scaffold(
         modifier = Modifier.testTag("anime.detail"),
         topBar = {
@@ -231,6 +234,18 @@ internal fun AnimeDetailContent(
                     )
                 }
                 item(key = "suggestions") { suggestions() }
+                if (state.listError || details.listPending) {
+                    item(key = "pending") {
+                        if (state.listError) {
+                            AnimeEmpty(stringResource(MR.strings.unknown_error)) {
+                                TextButton(onClick = onRefresh) { Text(stringResource(MR.strings.action_retry)) }
+                            }
+                        } else {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                        }
+                    }
+                    return@LazyColumn
+                }
                 stickyHeader(key = "section") {
                     Row(
                         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface),

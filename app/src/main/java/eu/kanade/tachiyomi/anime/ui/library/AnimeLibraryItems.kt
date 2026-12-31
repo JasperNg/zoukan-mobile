@@ -1,7 +1,11 @@
 package eu.kanade.tachiyomi.anime.ui.library
 
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.anime.interactor.AnimeDownloadOwner
+import eu.kanade.domain.anime.interactor.GetAnimeDownloadOwners
+import eu.kanade.tachiyomi.animesource.model.FetchType
 import eu.kanade.tachiyomi.animesource.model.SAnime
+import exh.source.MERGED_SOURCE_ID
 import tachiyomi.anime.domain.category.model.Category
 import tachiyomi.anime.domain.library.model.LibraryDisplayMode
 import tachiyomi.anime.domain.library.model.LibraryManga
@@ -78,8 +82,26 @@ internal data class AnimeLibraryOptions(
         state != TriState.DISABLED && !(downloadedOnly && filter == AnimeLibraryFilter.Downloaded)
     }
     val filtered = downloadedOnly || activeFilters.isNotEmpty()
+    val requiresDownloads = downloadedOnly || AnimeLibraryFilter.Downloaded in activeFilters
+
+    fun requiresTracks(categories: List<Category>) = AnimeLibraryFilter.Tracked in activeFilters ||
+        categories.any { (showHidden || !it.hidden) && sorting(it).type == LibrarySort.Type.TrackerMean }
 
     fun sorting(category: Category?): LibrarySort = if (category != null && perCategory) category.sort else sort
+}
+
+internal suspend fun GetAnimeDownloadOwners.libraryOwners(entries: List<LibraryManga>): Map<Long, List<AnimeDownloadOwner>> {
+    val merged = mutableSetOf<Long>()
+    val seasons = mutableSetOf<Long>()
+    for (entry in entries) {
+        when {
+            entry.manga.source == LocalAnimeSource.ID -> continue
+            entry.manga.source == MERGED_SOURCE_ID -> merged += entry.id
+            entry.manga.fetchType == FetchType.Seasons -> seasons += entry.id
+        }
+    }
+    val children = if (merged.isEmpty()) emptyMap() else awaitForMergedParents(merged)
+    return if (seasons.isEmpty()) children else children + awaitForSeasonParents(seasons)
 }
 
 internal data class AnimeLibraryPage(val category: Category, val items: List<AnimeLibraryItem>)

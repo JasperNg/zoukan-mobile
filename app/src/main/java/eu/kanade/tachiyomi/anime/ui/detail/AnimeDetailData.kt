@@ -40,6 +40,7 @@ internal data class AnimeDetails(
     val downloaded: Set<Long>,
     val queue: Map<Long, AnimeDownload>,
     val downloadedOnly: Boolean,
+    val listPending: Boolean = false,
 ) {
     val anime get() = data.anime
     val filtered = downloadedOnly || EpisodeFilter.entries.any { it.state(anime) != TriState.DISABLED }
@@ -67,6 +68,9 @@ internal enum class EpisodeFilter(val mask: Long, val include: Long, val exclude
         TriState.ENABLED_NOT -> exclude
     }
 }
+
+internal fun Anime.needsDownloads(downloadedOnly: Boolean) =
+    downloadedOnly || EpisodeFilter.Downloaded.state(this) != TriState.DISABLED
 
 internal fun visibleEpisodes(
     anime: Anime,

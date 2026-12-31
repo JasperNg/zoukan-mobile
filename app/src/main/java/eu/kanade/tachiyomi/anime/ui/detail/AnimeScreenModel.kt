@@ -6,9 +6,22 @@ import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.tachiyomi.anime.preferences.AnimeLibraryPreferences
 import eu.kanade.tachiyomi.anime.ui.library.editedCategories
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexCoordinator
+import eu.kanade.tachiyomi.data.download.index.IndexReadiness
 import exh.source.MERGED_SOURCE_ID
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onEmpty
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import mihon.anime.domain.manga.model.toDomainManga
@@ -56,12 +69,15 @@ internal class AnimeScreenModel(
     private val preferences: AnimeLibraryPreferences = Injekt.get(),
     private val base: BasePreferences = Injekt.get(),
     private val actions: EpisodeActions = EpisodeActions(),
-    private val edits: AnimeEdits = AnimeEdits(),
+    edits: AnimeEdits? = null,
+    private val coordinator: DownloadIndexCoordinator? = animeDownloadCoordinator(),
     private val networkToLocal: NetworkToLocalManga = Injekt.get(),
 ) : AnimeStateScreenModel<AnimeScreenModel.State>(State()) {
     data class State(
         val loading: Boolean = true,
         val refreshing: Boolean = false,
+        val listError: Boolean = false,
+        val observationFailed: Boolean = false,
         val details: AnimeDetails? = null,
         val tracks: List<Track> = emptyList(),
         val categories: List<Category> = emptyList(),
@@ -69,11 +85,28 @@ internal class AnimeScreenModel(
         val canSuggest: Boolean = false,
     )
 
+    private val edits by lazy { edits ?: AnimeEdits() }
     private val refreshLock = Mutex()
     private val editLock = Mutex()
 
     init {
         load()
+        launchAction {
+            val info = state.mapNotNull { it.details?.data?.infoAnime }.distinctUntilChanged()
+            combine(info, source.sources.catalogueSources, source.sources.isInitialized) { anime, _, _ -> anime }
+                .collectLatest { anime ->
+                    val provider = source.sources.getOrStub(anime.source)
+                    val url = source.url(anime)
+                    mutableState.update { current ->
+                        val details = current.details
+                        if (details?.data?.infoAnime != anime) return@update current
+                        current.copy(
+                            details = details.copy(sourceName = provider.name, webUrl = url),
+                            canSuggest = provider is AnimeCatalogueSource,
+                        )
+                    }
+                }
+        }
         launchAction {
             getTracks.subscribe(animeId).collect { tracks ->
                 mutableState.update { it.copy(tracks = tracks) }
@@ -93,47 +126,77 @@ internal class AnimeScreenModel(
     }
 
     fun load() = launchAction {
-        mutableState.update { it.copy(loading = true) }
+        mutableState.update { it.copy(loading = true, listError = false, observationFailed = false) }
         try {
-            val initial = getAnime.await(animeId) ?: return@launchAction
-            if (!initial.favorite && !initial.initialized) {
-                defaultEpisodes.await(initial)
-                defaultSeasons.await(initial)
-            }
-            var first = true
-            combine(
-                source.observe(initial),
-                actions.queue,
-                base.downloadedOnly.changes(),
-                source.sources.catalogueSources,
-            ) { data, queue, only, _ ->
-                val info = data.infoAnime
-                val provider = source.sources.getOrStub(info.source)
-                val downloaded = data.episodes.filter { actions.isDownloaded(data.owner(it), it) }.mapTo(mutableSetOf()) { it.id }
-                AnimeDetails(
-                    data = data,
-                    sourceName = provider.name,
-                    webUrl = source.url(info),
-                    episodes = visibleEpisodes(data.anime, data.episodes, downloaded, only),
-                    downloaded = downloaded,
-                    queue = queue,
-                    downloadedOnly = only,
-                )
-            }.collect { next ->
-                mutableState.update {
-                    it.copy(
-                        loading = false,
-                        details = next,
-                        canSuggest = source.sources.get(next.data.infoAnime.source) is AnimeCatalogueSource,
-                    )
+            coroutineScope {
+                val titles = getAnime.subscribe(animeId)
+                    .onEmpty { error("Missing anime $animeId") }
+                    .shareIn(this, SharingStarted.Lazily, replay = 1)
+                val initial = titles.first()
+                val header = AnimeDetailData(initial, emptyList(), emptyList())
+                publish(header, base.downloadedOnly.get(), emptySet(), pending = true)
+                launch {
+                    actions.queue.collect { queue ->
+                        mutableState.update { it.copy(details = it.details?.copy(queue = queue)) }
+                    }
                 }
-                if (first) {
-                    first = false
-                    if (!next.anime.initialized || next.data.empty) refresh(manual = false)
+                if (!initial.favorite && !initial.initialized) {
+                    defaultEpisodes.await(initial)
+                    defaultSeasons.await(initial)
+                }
+                var first = true
+                combine(
+                    source.observe(initial, titles),
+                    base.downloadedOnly.changes(),
+                    coordinator.animeRevisions(),
+                ) { data, only, index -> Triple(data, only, index) }.collectLatest { (data, only, index) ->
+                    val filtered = !data.isSeasons && data.episodes.isNotEmpty() && data.anime.needsDownloads(only)
+                    if (first || !index.downloadsReady || (filtered && state.value.details?.filtered != true)) {
+                        publish(data, only, emptySet(), pending = filtered, failed = filtered && index?.readiness == IndexReadiness.FAILED)
+                    }
+                    if (first) {
+                        first = false
+                        if (!data.anime.initialized || data.empty) refresh(manual = false)
+                    }
+                    if (index.downloadsReady) {
+                        val downloaded = data.episodes.mapNotNullTo(hashSetOf()) {
+                            currentCoroutineContext().ensureActive()
+                            if (actions.isDownloaded(data.owner(it), it)) it.id else null
+                        }
+                        currentCoroutineContext().ensureActive()
+                        publish(data, only, downloaded, pending = false)
+                    }
                 }
             }
+        } catch (error: Throwable) {
+            error.rethrowIfFatal()
+            mutableState.update { it.copy(listError = true, observationFailed = true) }
+            throw error
         } finally {
             mutableState.update { it.copy(loading = false) }
+        }
+    }
+
+    private fun publish(data: AnimeDetailData, only: Boolean, downloaded: Set<Long>, pending: Boolean, failed: Boolean = false) {
+        val episodes = if (pending) emptyList() else visibleEpisodes(data.anime, data.episodes, downloaded, only)
+        mutableState.update { current ->
+            val previous = current.details
+            val metadata = previous?.takeIf { it.data.infoAnime == data.infoAnime }
+            current.copy(
+                loading = false,
+                listError = failed,
+                canSuggest = metadata != null && current.canSuggest,
+                details = AnimeDetails(
+                    data = data,
+                    sourceName = metadata?.sourceName.orEmpty(),
+                    webUrl = metadata?.webUrl,
+                    episodes = episodes,
+                    downloaded = downloaded,
+                    queue = previous?.queue.orEmpty(),
+                    downloadedOnly = only,
+                    listPending = pending,
+                ),
+            )
         }
     }
 
@@ -154,8 +217,6 @@ internal class AnimeScreenModel(
             refreshLock.unlock()
         }
     }
-
-    fun invalidateDownloads() = actions.invalidate()
 
     /** A null result opens the picker. Unlisted hidden memberships are left intact. */
     fun defaultCategoryChanges(): Map<Long, Boolean>? {

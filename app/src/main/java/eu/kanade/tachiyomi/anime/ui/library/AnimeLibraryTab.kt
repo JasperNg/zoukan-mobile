@@ -17,7 +17,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -82,10 +81,6 @@ data object AnimeLibraryTab : Tab {
         LaunchedEffect(model) { settings.collect { dialog = Dialog.Settings } }
         LaunchedEffect(model) { queries.receiveAsFlow().collect(model::search) }
         LaunchedEffect(state.selection.isNotEmpty()) { HomeScreen.showBottomNav(state.selection.isEmpty()) }
-        LifecycleResumeEffect(model) {
-            model.invalidateDownloads()
-            onPauseOrDispose { }
-        }
         BackHandler(enabled = state.selection.isNotEmpty()) { model.clearSelection() }
         val refresh = { AnimeLibraryUpdateJob.startNow(context) }
         val globalSearch: (String) -> Unit = { query ->

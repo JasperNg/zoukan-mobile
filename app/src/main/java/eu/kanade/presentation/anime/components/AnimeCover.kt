@@ -26,9 +26,11 @@ import eu.kanade.tachiyomi.anime.data.cache.AnimeBackgroundCache
 import eu.kanade.tachiyomi.anime.data.cache.AnimeCoverCache
 import eu.kanade.tachiyomi.anime.source.AnimeSourceManager
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.awaitSuccess
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.CacheControl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -165,7 +167,29 @@ private object ArtworkFetcher : Fetcher.Factory<Artwork> {
             )
         }
         // A user-supplied cover must never receive an extension's request headers or credentials.
-        val source = if (!data.customUrl) Injekt.get<AnimeSourceManager>().get(data.sourceId) as? AnimeHttpSource else null
+        val sources = if (data.customUrl || local) null else Injekt.get<AnimeSourceManager>()
+        val initializing = sources != null && !sources.isInitialized.value
+        val source = sources?.get(data.sourceId) as? AnimeHttpSource
+        suspend fun fetch(provider: AnimeHttpSource?) = loadRemote(data, path, allowNetwork, provider, covers, backgrounds)
+        return try {
+            fetch(source)
+        } catch (error: Exception) {
+            if (!initializing || source != null || !allowNetwork || (error !is IOException && error !is HttpException)) throw error
+            // Retry exactly once, only if a missing extension can now supply a base URL or headers.
+            checkNotNull(sources).isInitialized.first { it }
+            val installed = sources.get(data.sourceId) as? AnimeHttpSource ?: throw error
+            fetch(installed)
+        }
+    }
+
+    private suspend fun loadRemote(
+        data: Artwork,
+        path: String,
+        allowNetwork: Boolean,
+        source: AnimeHttpSource?,
+        covers: AnimeCoverCache,
+        backgrounds: AnimeBackgroundCache,
+    ): SourceFetchResult {
         val url = if (path.toHttpUrlOrNull() != null) {
             path
         } else {

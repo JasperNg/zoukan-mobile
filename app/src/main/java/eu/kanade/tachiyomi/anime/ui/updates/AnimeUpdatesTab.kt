@@ -4,11 +4,11 @@ import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -62,10 +62,7 @@ fun AnimeUpdatesContent(
     val context = LocalContext.current
     val navigator = LocalNavigator.currentOrThrow
     val state by model.state.collectAsStateWithLifecycle()
-    LifecycleResumeEffect(model) {
-        model.shown()
-        onPauseOrDispose { }
-    }
+    LaunchedEffect(model) { model.shown() }
     val host = rememberAnimeSnackbar(model)
     val error = state.loadError
     if (error != null && state.days.isEmpty()) {

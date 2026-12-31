@@ -1,15 +1,24 @@
 package eu.kanade.tachiyomi.anime.ui.core
 
 import androidx.compose.ui.unit.dp
+import eu.kanade.domain.anime.interactor.AnimeDownloadOwner
+import eu.kanade.domain.anime.interactor.GetAnimeDownloadOwners
 import eu.kanade.presentation.anime.library.animeGridColumns
 import eu.kanade.tachiyomi.anime.ui.library.AnimeLibraryFilter
 import eu.kanade.tachiyomi.anime.ui.library.AnimeLibraryItem
 import eu.kanade.tachiyomi.anime.ui.library.AnimeLibraryOptions
 import eu.kanade.tachiyomi.anime.ui.library.AnimeLibraryScreenModel
 import eu.kanade.tachiyomi.anime.ui.library.editedCategories
+import eu.kanade.tachiyomi.anime.ui.library.libraryOwners
 import eu.kanade.tachiyomi.anime.ui.library.libraryPages
+import eu.kanade.tachiyomi.animesource.model.FetchType
 import eu.kanade.tachiyomi.animesource.model.SAnime
+import exh.source.MERGED_SOURCE_ID
 import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.anime.domain.anime.model.Anime
 import tachiyomi.anime.domain.category.model.Category
@@ -29,11 +38,40 @@ class AnimeLibraryScreenModelTest {
         animeGridColumns(2, 1200.dp) shouldBe 2
     }
 
+    @Test
+    fun `all merged and season parents use one batch each and retain shared children`() = runTest {
+        val merged = listOf(1L, 2L).map { item(it, "Merge", source = MERGED_SOURCE_ID).entry }
+        val seasons = listOf(3L, 4L).map {
+            val row = item(it, "Season").entry
+            row.copy(manga = row.manga.copy(fetchType = FetchType.Seasons))
+        }
+        val shared = listOf(AnimeDownloadOwner(100, 20, "Shared"))
+        val owners = mockk<GetAnimeDownloadOwners> {
+            coEvery { awaitForMergedParents(setOf(1L, 2L)) } returns mapOf(1L to shared, 2L to shared)
+            coEvery { awaitForSeasonParents(setOf(3L, 4L)) } returns mapOf(3L to shared, 4L to shared)
+        }
+        val result = owners.libraryOwners(merged + seasons + merged + item(5, "Single").entry)
+        result shouldBe (1L..4L).associateWith { shared }
+        coVerify(exactly = 1) { owners.awaitForMergedParents(any()) }
+        coVerify(exactly = 1) { owners.awaitForSeasonParents(any()) }
+    }
+
     private val system = Category(0, "", 0, 0, hidden = false)
     private val regular = Category(1, "Watch list", 1, 0, hidden = false)
     private val hidden = Category(2, "Archive", 2, 0, hidden = true)
     private val categories = listOf(hidden, system, regular)
     private val ascending = LibrarySort(LibrarySort.Type.Alphabetical, LibrarySort.Direction.Ascending)
+
+    @Test
+    fun `tracks are requested only for visible tracker sorting or an active filter`() {
+        val mean = ascending.copy(type = LibrarySort.Type.TrackerMean)
+        val settings = AnimeLibraryOptions(sort = ascending, perCategory = true)
+        val pages = listOf(regular, hidden.copy(flags = mean.flag))
+        settings.requiresTracks(pages) shouldBe false
+        settings.copy(showHidden = true).requiresTracks(pages) shouldBe true
+        settings.copy(perCategory = false, sort = mean).requiresTracks(pages) shouldBe true
+        settings.copy(filters = mapOf(AnimeLibraryFilter.Tracked to TriState.ENABLED_NOT)).requiresTracks(pages) shouldBe true
+    }
 
     private fun item(
         id: Long,

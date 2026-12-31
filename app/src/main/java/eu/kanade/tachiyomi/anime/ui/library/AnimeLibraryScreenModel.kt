@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.anime.ui.library
 
+import eu.kanade.domain.anime.interactor.AnimeDownloadOwner
+import eu.kanade.domain.anime.interactor.GetAnimeDownloadOwners
 import eu.kanade.domain.anime.interactor.SetAnimeSeenStatus
 import eu.kanade.domain.anime.interactor.UpdateAnime
 import eu.kanade.domain.base.BasePreferences
@@ -9,18 +11,26 @@ import eu.kanade.tachiyomi.anime.preferences.AnimeLibraryPreferences
 import eu.kanade.tachiyomi.anime.source.AnimeSourceManager
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeLoadObserver
 import eu.kanade.tachiyomi.anime.ui.detail.AnimeStateScreenModel
+import eu.kanade.tachiyomi.anime.ui.detail.animeDownloadCoordinator
+import eu.kanade.tachiyomi.anime.ui.detail.animeRevisions
+import eu.kanade.tachiyomi.anime.ui.detail.downloadsReady
 import eu.kanade.tachiyomi.anime.ui.detail.throwOnError
 import eu.kanade.tachiyomi.animesource.model.FetchType
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexCoordinator
+import eu.kanade.tachiyomi.data.download.index.IndexReadiness
 import exh.source.MERGED_SOURCE_ID
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEmpty
 import kotlinx.coroutines.flow.update
+import tachiyomi.anime.data.AnimeDatabaseHandler
 import tachiyomi.anime.domain.anime.interactor.GetAnime
 import tachiyomi.anime.domain.anime.model.Anime
 import tachiyomi.anime.domain.category.interactor.GetCategories
@@ -38,6 +48,7 @@ import tachiyomi.anime.domain.manga.interactor.GetMergedMangaById
 import tachiyomi.anime.domain.manga.model.AnimeUpdate
 import tachiyomi.anime.domain.season.interactor.GetAnimeSeasonsByParentId
 import tachiyomi.anime.domain.track.interactor.GetTracksPerManga
+import tachiyomi.anime.domain.track.model.Track
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.source.local.entries.anime.LocalAnimeSource
@@ -62,6 +73,8 @@ internal class AnimeLibraryScreenModel(
     private val updateAnime: UpdateAnime = Injekt.get(),
     private val base: BasePreferences = Injekt.get(),
     val preferences: AnimeLibraryPreferences = Injekt.get(),
+    private val owners: GetAnimeDownloadOwners = Injekt.get(),
+    private val coordinator: DownloadIndexCoordinator? = animeDownloadCoordinator(),
 ) : AnimeStateScreenModel<AnimeLibraryScreenModel.State>(State()) {
     data class State(
         val loading: Boolean = true,
@@ -81,7 +94,6 @@ internal class AnimeLibraryScreenModel(
     }
 
     private val search = MutableStateFlow("")
-    private val refreshes = MutableStateFlow(0)
     private val filters = AnimeLibraryFilter.entries.associateWith { it.preference(preferences) }
 
     private val observer = AnimeLoadObserver(
@@ -95,47 +107,80 @@ internal class AnimeLibraryScreenModel(
             base.downloadedOnly.changes(),
         ) { filter, badge, only -> only || badge || filter != TriState.DISABLED }.distinctUntilChanged()
 
-        // Storage-provider calls run on IO, independently of search and sort changes.
-        val items = combine(
+        val rows = combine(
             getLibrary.subscribe().onEmpty { emit(emptyList()) },
-            sources.catalogueSources,
             needsCounts,
-            downloads.queueState,
-            refreshes,
-        ) { entries, _, count, _, _ -> entries to count }
-            .mapLatest { (entries, count) ->
-                entries.map { entry ->
-                    currentCoroutineContext().ensureActive()
-                    val source = sources.getOrStub(entry.manga.source)
-                    AnimeLibraryItem(
-                        entry = entry,
-                        sourceName = source.name,
-                        language = source.lang,
-                        downloads = if (count) downloadCount(entry) else 0,
-                    )
-                }
-            }
-        val trackedItems = combine(items, getTracks.subscribe()) { rows, byAnime ->
-            rows.map { row ->
-                val tracks = byAnime[row.id].orEmpty()
-                if (tracks.isEmpty()) {
-                    row
-                } else {
-                    val scores = tracks.map { it.score }.filter { it > 0 }
-                    row.copy(tracked = true, trackerScore = scores.takeIf { it.isNotEmpty() }?.average())
+        ) { entries, count -> entries to count }.flatMapLatest { (entries, count) ->
+            flow {
+                // A badge can arrive later. Filters must distinguish unknown from a verified zero.
+                emit(Rows(entries))
+                if (!count || entries.isEmpty()) return@flow
+                val children = owners.libraryOwners(entries)
+                val local = localCounts(entries, children)
+                coordinator.animeRevisions().collect { index ->
+                    when {
+                        index.downloadsReady -> emit(Rows(entries, counts(entries, children, local)))
+                        index?.readiness == IndexReadiness.FAILED -> emit(Rows(entries, error = index.failure?.localizedMessage ?: index.readiness.name))
+                        else -> emit(Rows(entries))
+                    }
                 }
             }
         }
-        combine(trackedItems, categories.subscribe(), options, search) { entries, all, settings, query ->
+        val items = combine(rows, sources.catalogueSources, sources.isInitialized) { batch, _, _ -> batch }
+            .mapLatest { batch ->
+                val items = batch.entries.map { entry ->
+                    currentCoroutineContext().ensureActive()
+                    val source = sources.getOrStub(entry.manga.source)
+                    AnimeLibraryItem(entry, source.name, source.lang, downloads = batch.counts?.get(entry.id) ?: 0)
+                }
+                batch to items
+            }
+        val settings = combine(categories.subscribe(), options) { all, settings -> all to settings }
+            .flatMapLatest { (all, settings) ->
+                flow {
+                    if (settings.requiresTracks(all)) {
+                        // Apply visibility changes even if the first tracker emission is delayed.
+                        emit(Settings(all, settings, null))
+                        getTracks.subscribe().collect { emit(Settings(all, settings, it)) }
+                    } else {
+                        emit(Settings(all, settings, emptyMap()))
+                    }
+                }
+            }
+        combine(items, settings, search) { (batch, rows), (all, settings, byAnime), query ->
+            val waitingForDownloads = settings.requiresDownloads && batch.entries.isNotEmpty() && batch.counts == null
+            val pending = waitingForDownloads || byAnime == null
+            val error = batch.error.takeIf { waitingForDownloads }
+            val entries = if (byAnime.isNullOrEmpty() || pending) {
+                rows
+            } else {
+                rows.map { row ->
+                    val tracks = byAnime[row.id].orEmpty()
+                    if (tracks.isEmpty()) {
+                        row
+                    } else {
+                        val scores = tracks.map { it.score }.filter { it > 0 }
+                        row.copy(tracked = true, trackerScore = scores.takeIf { it.isNotEmpty() }?.average())
+                    }
+                }
+            }
             State(
-                loading = false,
-                pages = libraryPages(all, entries, settings, query),
+                loading = pending && error == null,
+                loadError = error,
+                pages = if (pending) emptyList() else libraryPages(all, entries, settings, query),
                 categories = all,
                 options = settings,
                 libraryEmpty = entries.isEmpty(),
             )
         }.collect { result ->
             mutableState.update { previous ->
+                if (result.loading) {
+                    return@update result.copy(
+                        selection = previous.selection,
+                        activeCategoryId = previous.activeCategoryId,
+                        query = previous.query,
+                    )
+                }
                 val active = result.pages.find { it.category.id == previous.activeCategoryId }
                     ?: result.pages.getOrNull(preferences.lastUsedCategory().get())
                     ?: result.pages.firstOrNull()
@@ -177,14 +222,62 @@ internal class AnimeLibraryScreenModel(
         }.distinctUntilChanged()
     }
 
-    private suspend fun downloadCount(entry: LibraryManga): Int = when {
-        entry.manga.source == LocalAnimeSource.ID -> entry.totalChapters.toInt()
-        entry.manga.source == MERGED_SOURCE_ID -> getMerged.await(entry.id).sumOf { downloads.getDownloadCount(it) }
-        entry.manga.fetchType == FetchType.Seasons -> getSeasons.await(entry.id).sumOf { downloads.getDownloadCount(it.anime) }
-        else -> downloads.getDownloadCount(entry.manga)
+    private data class Settings(
+        val categories: List<Category>,
+        val options: AnimeLibraryOptions,
+        val tracks: Map<Long, List<Track>>?,
+    )
+
+    private data class Rows(
+        val entries: List<LibraryManga>,
+        val counts: Map<Long, Int>? = null,
+        val error: String? = null,
+    )
+
+    private suspend fun localCounts(
+        entries: List<LibraryManga>,
+        children: Map<Long, List<AnimeDownloadOwner>>,
+    ): Map<Long, Int> {
+        val local = entries.filter { it.manga.source == LocalAnimeSource.ID }
+            .associateTo(mutableMapOf()) { it.id to it.totalChapters.toInt() }
+        // A local member of a merge need not itself be a favorite. Count its DB episodes in
+        // batches once per library emission, without listing local folders on index revisions.
+        val missing = children.values.asSequence().flatten()
+            .filter { it.source == LocalAnimeSource.ID && it.id !in local }.map { it.id }.distinct()
+        for (ids in missing.chunked(500)) {
+            val episodes = Injekt.get<AnimeDatabaseHandler>().awaitList { ehQueries.getEpisodesByAnimeIds(ids) }
+            local.putAll(episodes.groupingBy { it.anime_id }.eachCount())
+        }
+        return local
     }
 
-    fun invalidateDownloads() = refreshes.update { it + 1 }
+    private suspend fun counts(
+        entries: List<LibraryManga>,
+        children: Map<Long, List<AnimeDownloadOwner>>,
+        local: Map<Long, Int>,
+    ): Map<Long, Int> {
+        val cached = mutableMapOf<Long, Int>()
+        return entries.associate { entry ->
+            currentCoroutineContext().ensureActive()
+            val anime = entry.manga
+            val count = when {
+                anime.source == LocalAnimeSource.ID -> entry.totalChapters.toInt()
+                anime.source == MERGED_SOURCE_ID || anime.fetchType == FetchType.Seasons ->
+                    children[entry.id].orEmpty().sumOf { owner ->
+                        cached.getOrPut(owner.id) {
+                            // The manager's count API only needs the physical identity for remote entries.
+                            if (owner.source == LocalAnimeSource.ID) {
+                                local[owner.id] ?: 0
+                            } else {
+                                downloads.getDownloadCount(Anime.create().copy(id = owner.id, source = owner.source, ogTitle = owner.ogTitle))
+                            }
+                        }
+                    }
+                else -> cached.getOrPut(entry.id) { downloads.getDownloadCount(anime) }
+            }
+            entry.id to count
+        }
+    }
 
     fun search(query: String?) {
         mutableState.update { it.copy(query = query) }
@@ -240,7 +333,6 @@ internal class AnimeLibraryScreenModel(
             val episodes = episodesOf(anime)
             seenStatus.await(seen, *episodes.toTypedArray()).throwOnError()
         }
-        invalidateDownloads()
     }
 
     fun downloadUnseen() = withSelection { selected ->
