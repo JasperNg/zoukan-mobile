@@ -6,6 +6,8 @@ import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.domain.manga.model.getComicInfo
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.cache.ChapterCache
+import eu.kanade.tachiyomi.data.download.index.IndexedLeaf
+import eu.kanade.tachiyomi.data.download.index.LeafKind
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.data.library.LibraryUpdateNotifier
 import eu.kanade.tachiyomi.data.notification.NotificationHandler
@@ -24,8 +26,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asFlow
@@ -43,6 +45,7 @@ import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.archive.CbzCrypto
 import mihon.core.archive.ZipWriter
@@ -51,7 +54,6 @@ import okhttp3.Response
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.storage.extension
 import tachiyomi.core.common.util.lang.launchIO
-import tachiyomi.core.common.util.lang.launchNow
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
@@ -67,6 +69,7 @@ import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 
 /**
@@ -121,10 +124,32 @@ class Downloader(
     @Volatile
     var isPaused: Boolean = false
 
-    init {
-        launchNow {
-            val chapters = async { store.restore() }
-            addAllToQueue(chapters.await())
+    private var discardRestore = false
+    private val restoreJob = scope.launch {
+        try {
+            val restored = store.restore()
+            synchronized(this@Downloader) {
+                if (!discardRestore) {
+                    restored.forEach { it.status = Download.State.QUEUE }
+                    _queueState.update { queue -> (queue + restored).distinctBy { it.chapter.id } }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Failed to restore downloads" }
+        }
+    }
+
+    suspend fun awaitRestore() = restoreJob.join()
+
+    fun prioritize(chapterId: Long, startDownloads: () -> Unit) {
+        scope.launch {
+            awaitRestore()
+            val download = queueState.value.find { it.chapter.id == chapterId }
+                ?: Download.fromChapterId(chapterId) ?: return@launch
+            updateQueue(listOf(download) + queueState.value.filterNot { it.chapter.id == chapterId })
+            startDownloads()
         }
     }
 
@@ -287,7 +312,8 @@ class Downloader(
      */
     fun queueChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean) {
         if (chapters.isEmpty()) return
-
+        // LibraryUpdateJob starts the queue immediately after adding its last batch.
+        // Publish synchronously, but leave storage verification to the IO worker.
         val source = sourceManager.get(manga.source) as? HttpSource ?: return
 
         // KMK -->
@@ -295,15 +321,12 @@ class Downloader(
         // KMK <--
 
         val wasEmpty = queueState.value.isEmpty()
+        val queued = queueState.value.mapTo(hashSetOf()) { it.chapter.id }
         val chaptersToQueue = chapters.asSequence()
-            // Filter out those already downloaded.
-            .filter {
-                provider.findChapterDir(it.name, it.scanlator, it.url, /* SY --> */ manga.ogTitle /* SY <-- */, source) == null
-            }
             // Add chapters to queue from the start.
             .sortedByDescending { it.sourceOrder }
             // Filter out those already enqueued.
-            .filter { chapter -> queueState.value.none { it.chapter.id == chapter.id } }
+            .filter { chapter -> queued.add(chapter.id) }
             // Create a download for each one.
             .map { Download(source, manga, it) }
             .toList()
@@ -347,9 +370,31 @@ class Downloader(
         if (download.source.id == MERGED_SOURCE_ID) return
         // KMK <--
 
+        val generation = cache.generation
         val mangaDir = provider.getMangaDir(/* SY --> */ download.manga.ogTitle /* SY <-- */, download.source).getOrElse { e ->
             download.status = Download.State.ERROR
             notifier.onError(e.message, download.chapter.name, download.manga.title, download.manga.id)
+            return
+        }
+
+        val chapter = download.chapter
+        val existing = provider.getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url)
+            .firstNotNullOfOrNull { mangaDir.findFile(it) }
+        if (existing != null) {
+            val name = requireNotNull(existing.name)
+            val leaf = when {
+                existing.isDirectory -> IndexedLeaf(name, LeafKind.DIRECTORY)
+                existing.isFile && name.endsWith(".cbz", true) -> IndexedLeaf(name, LeafKind.ARCHIVE, existing.length())
+                else -> throw IOException("Unexpected download entry")
+            }
+            cache.added(
+                download.manga,
+                provider.getSourceDirName(download.source),
+                provider.getMangaDirName(download.manga.ogTitle),
+                leaf,
+                generation,
+            )
+            download.status = Download.State.DOWNLOADED
             return
         }
 
@@ -437,15 +482,25 @@ class Downloader(
                 download.source,
             )
 
-            // Only rename the directory if it's downloaded
-            if (downloadPreferences.saveChaptersAsCBZ.get()) {
-                archiveChapter(mangaDir, chapterDirname, tmpDir)
-            } else {
-                tmpDir.renameTo(chapterDirname)
+            withContext(NonCancellable) {
+                val leaf = if (downloadPreferences.saveChaptersAsCBZ.get()) {
+                    val archive = archiveChapter(mangaDir, chapterDirname, tmpDir)
+                    IndexedLeaf("$chapterDirname.cbz", LeafKind.ARCHIVE, archive.length())
+                } else {
+                    if (mangaDir.findFile(chapterDirname) != null || !tmpDir.renameTo(chapterDirname)) {
+                        throw IOException("Could not finalize downloaded chapter")
+                    }
+                    IndexedLeaf(chapterDirname, LeafKind.DIRECTORY)
+                }
+                cache.added(
+                    download.manga,
+                    provider.getSourceDirName(download.source),
+                    provider.getMangaDirName(download.manga.ogTitle),
+                    leaf,
+                    generation,
+                )
+                if (leaf.kind == LeafKind.DIRECTORY) DiskUtil.createNoMediaFile(tmpDir, context)
             }
-            cache.addChapter(chapterDirname, mangaDir, download.manga)
-
-            DiskUtil.createNoMediaFile(tmpDir, context)
 
             download.status = Download.State.DOWNLOADED
         } catch (error: Throwable) {
@@ -644,7 +699,7 @@ class Downloader(
         mangaDir: UniFile,
         dirname: String,
         tmpDir: UniFile,
-    ) {
+    ): UniFile {
         // SY -->
         val encrypt = CbzCrypto.getPasswordProtectDlPref() && CbzCrypto.isPasswordSet()
         // SY <--
@@ -652,12 +707,16 @@ class Downloader(
         val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX")
         if (zip?.isFile != true) throw Exception("Failed to create CBZ file for downloaded chapter")
         ZipWriter(context, zip, /* SY --> */ encrypt /* SY <-- */).use { writer ->
-            tmpDir.listFiles()?.forEach { file ->
+            val files = tmpDir.listFiles()?.takeIf { it.isNotEmpty() } ?: throw IOException("Missing downloaded pages")
+            files.forEach { file ->
                 writer.write(file)
             }
         }
-        zip.renameTo("$dirname.cbz")
+        if (mangaDir.findFile("$dirname.cbz") != null || !zip.renameTo("$dirname.cbz")) {
+            throw IOException("Could not finalize downloaded archive")
+        }
         tmpDir.delete()
+        return zip
     }
 
     /**
@@ -700,13 +759,16 @@ class Downloader(
         return queueState.value.none { it.status.value <= Download.State.DOWNLOADING.value }
     }
 
+    @Synchronized
     private fun addAllToQueue(downloads: List<Download>) {
-        _queueState.update {
-            downloads.forEach { download ->
+        _queueState.update { current ->
+            val ids = current.mapTo(hashSetOf()) { it.chapter.id }
+            val additions = downloads.filter { ids.add(it.chapter.id) }
+            additions.forEach { download ->
                 download.status = Download.State.QUEUE
             }
-            store.addAll(downloads)
-            it + downloads
+            store.addAll(additions)
+            current + additions
         }
     }
 
@@ -742,7 +804,9 @@ class Downloader(
         removeFromQueueIf { it.manga.id == manga.id }
     }
 
+    @Synchronized
     private fun internalClearQueue() {
+        discardRestore = true
         _queueState.update {
             it.forEach { download ->
                 if (download.status == Download.State.DOWNLOADING || download.status == Download.State.QUEUE) {

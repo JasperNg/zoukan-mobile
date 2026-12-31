@@ -58,7 +58,8 @@ class DownloadPreferences(
     // SY <--
 
     // KMK -->
-    val downloadCacheRenewInterval: Preference<Int> = preferenceStore.getInt("download_cache_renew_interval", 1)
+    @Deprecated("The download index is maintained incrementally")
+    val downloadCacheRenewInterval: Preference<Int> = preferenceStore.getInt("download_cache_renew_interval", -1)
     // KMK <--
 
     companion object {

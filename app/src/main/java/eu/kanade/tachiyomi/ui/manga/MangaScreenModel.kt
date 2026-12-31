@@ -940,18 +940,20 @@ class MangaScreenModel(
      * Opens manga folder with the system's file manager.
      */
     fun openMangaFolder(currentSource: Source?, currentManga: Manga?) {
-        try {
-            if (currentManga == null || currentSource == null || currentSource is StubSource) return
-
-            val mangaDir = downloadProvider.findMangaDir(/* SY --> */ currentManga.ogTitle /* SY <-- */, currentSource) ?: return
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(mangaDir.uri, DocumentsContract.Document.MIME_TYPE_DIR)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (currentManga == null || currentSource == null || currentSource is StubSource) return
+        screenModelScope.launch {
+            try {
+                val mangaDir = withIOContext { downloadProvider.findMangaDir(currentManga.ogTitle, currentSource) } ?: return@launch
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(mangaDir.uri, DocumentsContract.Document.MIME_TYPE_DIR)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(intent)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                logcat(LogPriority.ERROR, e)
+                context.toast(e.message ?: context.stringResource(KMR.strings.error_opening_folder))
             }
-            context.startActivity(intent)
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e)
-            context.toast(e.message ?: context.stringResource(KMR.strings.error_opening_folder))
         }
     }
 
@@ -1081,11 +1083,12 @@ class MangaScreenModel(
         // SY -->
         val isExhManga = manga.isEhBasedManga()
         // SY <--
+        val queued = downloadManager.queueState.value.associateBy { it.chapter.id }
         return map { chapter ->
             val activeDownload = if (isLocal) {
                 null
             } else {
-                downloadManager.getQueuedDownloadOrNull(chapter.id)
+                queued[chapter.id]
             }
 
             // SY -->

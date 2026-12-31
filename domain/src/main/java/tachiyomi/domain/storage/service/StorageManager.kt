@@ -32,12 +32,20 @@ import java.io.File
 
 class StorageManager(
     private val context: Context,
-    storagePreferences: StoragePreferences,
+    private val storagePreferences: StoragePreferences,
 ) {
 
     private val scope = CoroutineScope(Dispatchers.IO)
 
-    private var baseDir: UniFile? = getBaseDir(storagePreferences.baseStorageDirectory.get())
+    @Volatile
+    private var cachedDirectory: Pair<String, UniFile>? = null
+
+    private val baseDir: UniFile?
+        get() {
+            val uri = storagePreferences.baseStorageDirectory.get()
+            cachedDirectory?.takeIf { it.first == uri }?.let { return it.second }
+            return getBaseDir(uri)?.also { cachedDirectory = uri to it }
+        }
 
     private val _changes: Channel<Unit> = Channel(Channel.UNLIMITED)
     val changes = _changes.receiveAsFlow()
@@ -47,8 +55,8 @@ class StorageManager(
         storagePreferences.baseStorageDirectory.changes()
             .drop(1)
             .distinctUntilChanged()
-            .onEach { uri ->
-                baseDir = getBaseDir(uri)
+            .onEach {
+                cachedDirectory = null
                 baseDir?.let { parent ->
                     parent.createDirectory(AUTOMATIC_BACKUPS_PATH)
                     parent.createDirectory(LOCAL_SOURCE_PATH)

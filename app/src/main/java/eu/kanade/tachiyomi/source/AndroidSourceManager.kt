@@ -70,6 +70,11 @@ class AndroidSourceManager(
 
     private val stubSourcesMap = ConcurrentHashMap<Long, StubSource>()
 
+    internal val stubRevision = MutableStateFlow(0L)
+
+    // Download status is also read from composition. Never block on a stub DB miss there.
+    internal fun cachedStub(id: Long): Source? = stubSourcesMap[id]
+
     override val sources: Flow<List<Source>> = sourcesMapFlow.map { it.values.toList() }
 
     // SY -->
@@ -154,6 +159,7 @@ class AndroidSourceManager(
                     sources.forEach {
                         stubSourcesMap[it.id] = it
                     }
+                    stubRevision.value++
                 }
         }
     }
