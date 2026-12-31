@@ -95,8 +95,17 @@ class DownloadIndexScannerTest {
             )
             scanner.scan(root, DownloadMedia.MANGA).shouldBeInstanceOf<ScanOutcome.Failed>()
         }
-        tree[null] = emptyList()
+        tree[null] = listOf(file("downloads"))
         DownloadIndexScanner(lister).scan(root, DownloadMedia.MANGA).shouldBeInstanceOf<ScanOutcome.Failed>()
+    }
+
+    @Test
+    fun freshAccessibleRootWithoutMediaFolderSucceedsAsEmpty() = runTest {
+        tree[null] = emptyList()
+        DownloadIndexScanner(lister).scan(root, DownloadMedia.MANGA)
+            .shouldBeInstanceOf<ScanOutcome.Success>().index.getTotalCount() shouldBe 0
+        DownloadIndexScanner(lister).scan(root, DownloadMedia.ANIME)
+            .shouldBeInstanceOf<ScanOutcome.Success>().index.getTotalCount() shouldBe 0
     }
 
     @Test

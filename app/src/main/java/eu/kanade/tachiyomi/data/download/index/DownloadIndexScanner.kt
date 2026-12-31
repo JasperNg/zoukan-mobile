@@ -166,7 +166,12 @@ class DownloadIndexScanner(
     suspend fun scan(rootUri: String, media: DownloadMedia): ScanOutcome = try {
         val folder = if (media == DownloadMedia.MANGA) "downloads" else "anime-downloads"
         val validator = if (media == DownloadMedia.MANGA) manga else anime
-        val root = children(rootUri, null).single { it.name == folder && it.isDirectory }
+        val matches = children(rootUri, null).filter { it.name == folder }
+        val root = when (matches.size) {
+            0 -> return ScanOutcome.Success(DownloadIndex())
+            1 -> matches.single().also { check(it.isDirectory) { "$folder is not a directory" } }
+            else -> error("Ambiguous $folder entries")
+        }
         val sources = persistentMapOf<String, IndexedSourceDir>().builder()
         for (source in children(rootUri, root.documentId)) {
             if (!source.isDirectory) continue
