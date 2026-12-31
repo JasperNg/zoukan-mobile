@@ -1,17 +1,24 @@
 package eu.kanade.domain.anime.interactor
 
+import eu.kanade.tachiyomi.anime.data.download.AnimeDownloadManager
 import eu.kanade.tachiyomi.animesource.model.AnimeUpdateStrategy
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
+import kotlinx.coroutines.CancellationException
+import logcat.LogPriority
 import tachiyomi.anime.domain.anime.model.Anime
 import tachiyomi.anime.domain.manga.interactor.FetchInterval
 import tachiyomi.anime.domain.manga.model.AnimeUpdate
 import tachiyomi.anime.domain.manga.repository.MangaRepository
+import tachiyomi.core.common.util.system.logcat
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import java.time.ZonedDateTime
 
 class UpdateAnime(
     private val repository: MangaRepository,
     private val fetchInterval: FetchInterval,
+    private val downloads: () -> AnimeDownloadManager = { Injekt.get() },
 ) {
     suspend fun await(update: AnimeUpdate) = repository.update(update)
 
@@ -19,10 +26,11 @@ class UpdateAnime(
 
     suspend fun awaitUpdateFromSource(anime: Anime, details: SAnime, updateTitle: Boolean = false): Boolean {
         val now = System.currentTimeMillis()
-        return await(
+        val title = details.title.takeIf { it.isNotBlank() && (updateTitle || !anime.initialized) }
+        val updated = await(
             AnimeUpdate(
                 id = anime.id,
-                title = details.title.takeIf { it.isNotBlank() && (updateTitle || !anime.initialized) },
+                title = title,
                 author = details.author,
                 artist = details.artist,
                 genre = details.getGenres(),
@@ -40,6 +48,19 @@ class UpdateAnime(
                 initialized = true,
             ),
         )
+        if (updated && title != null) renameDownload(anime, title)
+        return updated
+    }
+
+    internal suspend fun renameDownload(anime: Anime, title: String) {
+        if (anime.ogTitle == title) return
+        try {
+            downloads().renameAnime(anime, title)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            logcat(LogPriority.WARN, failure) { "Could not rename downloads for anime ${anime.id}" }
+        }
     }
 
     suspend fun recordFetch(

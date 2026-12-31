@@ -12,7 +12,6 @@ import androidx.core.net.toUri
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
-import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.loader.PlayerLibrary
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
@@ -54,17 +53,10 @@ class ExternalIntents {
             val episode = library.episodes.first { it.id == episodeId }
             val source = library.sourceOf(episode)
             val playback = Playback(library.anime, episode, source, library.ownerOf(episode))
-            val video = if (chosenVideo != null && !library.downloadedOnly) {
+            val video = if (chosenVideo != null && !chosenVideo.isLocalFile() && !library.downloadedOnly) {
                 HosterLoader.getResolvedVideo(source, chosenVideo)
             } else {
-                val hosters = EpisodeLoader.getHosters(
-                    episode,
-                    library.ownerOf(episode),
-                    source,
-                    downloads,
-                    library.downloadedOnly,
-                )
-                HosterLoader.getBestVideo(source, hosters)
+                HosterLoader.getBestVideo(source, library.hostersFor(episode, downloads))
             } ?: return@withIOContext null
             val uri = if (video.isLocalFile() && !video.videoUrl.startsWith("content:")) {
                 val path = checkNotNull(video.videoUrl.toUri().path)

@@ -75,7 +75,7 @@ class SyncEpisodesWithSource(
             changes to added.filterNot { it.seen || it.scanlator in excluded }
         }
         for ((old, new) in changes.updated) {
-            if (old.name == new.name && old.scanlator == new.scanlator) continue
+            if (source.isLocal() || (old.name == new.name && old.scanlator == new.scanlator)) continue
             try {
                 renameDownload(source, anime, old, new)
             } catch (e: CancellationException) {

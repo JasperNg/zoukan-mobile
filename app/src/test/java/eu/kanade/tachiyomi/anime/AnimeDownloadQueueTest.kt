@@ -13,13 +13,14 @@ import eu.kanade.tachiyomi.anime.preferences.AnimePreferenceStore
 import eu.kanade.tachiyomi.anime.source.AnimeSourceManager
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexState
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import io.mockk.verifyOrder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
@@ -165,6 +166,82 @@ class AnimeDownloadQueueTest {
     }
 
     @Test
+    fun `partial deletion batches successes and preserves the parent and failed files`() = runTest {
+        val parent = mockk<UniFile> {
+            every { isDirectory } returns true
+            every { delete() } returnsMany listOf(false, true)
+        }
+        val selected = (1L..3L).map { item(it).episode }
+        val files = selected.map { entry ->
+            mockk<UniFile> {
+                every { name } returns entry.name
+                every { isDirectory } returns true
+                every { delete() } returns (entry.id != 2L)
+            }
+        }
+        val provider = mockk<AnimeDownloadProvider> {
+            every { getSourceDirName(source) } returns "Source"
+            every { getAnimeDirName("Series") } returns "Series"
+            every { findAnimeDir("Series", source) } returns parent
+            every { findEpisodeDirs(selected, anime, source) } returns (parent to files)
+        }
+        val cache = mockk<AnimeDownloadCache> {
+            every { state } returns MutableStateFlow(DownloadIndexState("base", 1))
+            coEvery { removeEpisodes(any(), any(), any(), any()) } returns true
+            coEvery { removeAnime(any(), any(), any()) } returns true
+        }
+        coEvery { store.restore() } returns emptyList()
+        val preferences = mockk<DownloadPreferences> {
+            every { removeExcludeCategories() } returns InMemoryPreference("excluded", null, emptySet<String>())
+            every { removeBookmarkedChapters() } returns InMemoryPreference("removeBookmarks", null, false)
+        }
+        val manager = AnimeDownloadManager(
+            context, provider, cache, store, downloader, mockk(), preferences, mockk(), mockk(), backgroundScope,
+        )
+        manager.removeEpisodes(selected, anime, source)
+        coVerify(exactly = 1) { cache.removeEpisodes("Source", "Series", setOf("Episode 1", "Episode 3"), 1) }
+        verify(exactly = 0) { parent.delete() }
+        manager.removeAnime(anime, source)
+        coVerify(exactly = 0) { cache.removeAnime(any(), any(), any()) }
+        manager.removeAnime(anime, source)
+        coVerify(exactly = 1) { cache.removeAnime("Source", "Series", 1) }
+    }
+
+    @Test
+    fun `only confirmed source title and episode moves are journaled`() = runTest {
+        val next = mockk<AnimeHttpSource> { every { id } returns 7L }
+        val first = item(1).episode
+        val second = item(2).episode
+        val sources = mockk<AnimeSourceManager> { every { getOrStub(7) } returns source }
+        val provider = mockk<AnimeDownloadProvider> {
+            every { getSourceDirName(source) } returns "Source"
+            every { getSourceDirName(next) } returns "New"
+            every { getAnimeDirName(any()) } answers { firstArg<String>() }
+            every { getEpisodeDirName(second.name, null) } returns second.name
+            every { renameSource(source, next) } returnsMany listOf(false, true)
+            every { renameAnime(source, anime, "New title") } returnsMany listOf(false, true)
+            every { renameEpisode(source, anime, first, second) } returnsMany listOf(null, first.name to 10L)
+        }
+        val cache = mockk<AnimeDownloadCache> {
+            every { state } returns MutableStateFlow(DownloadIndexState("base", 3))
+            coEvery { renameSource("Source", "New", 3) } returns true
+            coEvery { renameAnime("Source", "Series", "New title", 14, 3) } returns true
+            coEvery { renameEpisode("Source", "Series", first.name, second.name, 3, 10) } returns true
+        }
+        coEvery { store.restore() } returns emptyList()
+        val manager = AnimeDownloadManager(context, provider, cache, store, downloader, sources, mockk(), mockk(), mockk(), backgroundScope)
+        repeat(2) {
+            manager.renameEpisode(source, anime, first, second)
+            manager.renameAnime(anime, "New title")
+            manager.renameSource(source, next)
+            testScheduler.runCurrent()
+        }
+        coVerify(exactly = 1) { cache.renameSource("Source", "New", 3) }
+        coVerify(exactly = 1) { cache.renameAnime("Source", "Series", "New title", 14, 3) }
+        coVerify(exactly = 1) { cache.renameEpisode("Source", "Series", first.name, second.name, 3, 10) }
+    }
+
+    @Test
     fun `direct HTTP copies the full response before publishing a playable episode`() = runTest {
         val bytes = ByteArray(150_000) { (it % 251).toByte() }
         val output = ByteArrayOutputStream()
@@ -183,11 +260,16 @@ class AnimeDownloadQueueTest {
             every { findFile(any()) } returns null
         }
         val provider = mockk<AnimeDownloadProvider> {
+            every { getAnimeDirName("Series") } returns "Series"
+            every { getSourceDirName(source) } returns "Source"
             every { getEpisodeDirName("Episode 5", null) } returns "Episode 5"
             every { findEpisodeDir("Episode 5", null, "Series", source) } returns null
             every { getAnimeDir("Series", source) } returns parent
         }
-        val cache = mockk<AnimeDownloadCache>(relaxUnitFun = true)
+        val cache = mockk<AnimeDownloadCache> {
+            every { state } returns MutableStateFlow(DownloadIndexState("base", 3))
+            coEvery { addEpisode("Source", "Series", "Episode 5", bytes.size.toLong(), null, 7, 14, 3) } returns true
+        }
         val request = Request.Builder().url("https://cdn.example/5.webm").build()
         val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("ok")
             .body(bytes.toResponseBody("video/webm".toMediaType())).build()
@@ -198,11 +280,21 @@ class AnimeDownloadQueueTest {
         AnimeDownloader(context, provider, cache, mockk()).download(entry)
         output.toByteArray().contentEquals(bytes) shouldBe true
         entry.progress shouldBe 100
-        verifyOrder {
+        coVerifyOrder {
             target.renameTo("video.webm")
             tmp.renameTo("Episode 5")
-            cache.invalidateCache()
+            cache.addEpisode("Source", "Series", "Episode 5", bytes.size.toLong(), null, 7, 14, 3)
         }
         verify(exactly = 0) { tmp.delete() }
+        val existing = mockk<UniFile> {
+            every { name } returns "Episode 5"
+            every { listFiles() } returns arrayOf(target)
+        }
+        every { target.isFile } returns true
+        every { target.name } returns "video.webm"
+        every { provider.findEpisodeDir("Episode 5", null, "Series", source) } returns existing
+        AnimeDownloader(context, provider, cache, mockk()).download(entry)
+        coVerify(exactly = 2) { cache.addEpisode("Source", "Series", "Episode 5", bytes.size.toLong(), null, 7, 14, 3) }
+        coVerify(exactly = 1) { source.getVideo(request, entry) }
     }
 }

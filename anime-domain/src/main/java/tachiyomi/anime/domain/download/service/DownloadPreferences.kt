@@ -54,10 +54,6 @@ class DownloadPreferences(
 
     fun parallelSourceLimit() = preferenceStore.getInt("anime_download_parallel_source_limit", 5)
 
-    // KMK -->
-    fun downloadCacheRenewInterval() = preferenceStore.getInt("anime_download_cache_renew_interval", 1)
-    // KMK <--
-
     companion object {
         private const val REMOVE_EXCLUDE_CATEGORIES_PREF_KEY = "remove_exclude_anime_categories"
         private const val DOWNLOAD_NEW_CATEGORIES_PREF_KEY = "download_new_anime_categories"

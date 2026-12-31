@@ -12,6 +12,12 @@ import eu.kanade.tachiyomi.anime.data.storage.AnimeStorageManager
 import eu.kanade.tachiyomi.anime.source.AnimeSourceManager
 import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
+import eu.kanade.tachiyomi.data.download.index.AndroidDirectoryLister
+import eu.kanade.tachiyomi.data.download.index.DirectoryLister
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexCoordinator
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexScanner
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexStore
+import eu.kanade.tachiyomi.data.download.index.IndexReadiness
 import eu.kanade.tachiyomi.torrentutils.model.TorrentFile
 import eu.kanade.tachiyomi.torrentutils.model.TorrentInfo
 import io.kotest.assertions.throwables.shouldThrow
@@ -20,39 +26,37 @@ import io.kotest.matchers.types.shouldBeSameInstanceAs
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import okhttp3.Headers.Companion.headersOf
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import tachiyomi.anime.domain.anime.model.Anime
-import tachiyomi.anime.domain.download.service.DownloadPreferences
 import tachiyomi.anime.domain.source.model.StubSource
-import tachiyomi.core.common.preference.InMemoryPreferenceStore
-import tachiyomi.domain.storage.service.StorageManager
 import java.io.File
 import java.io.IOException
+import kotlin.time.Duration.Companion.hours
 
 class AnimeDownloadsTest {
     @Test
     fun `video paths share the SAF root but never touch manga downloads`() {
-        val shared = mockk<StorageManager>()
         val root = mockk<UniFile>()
-        val localManga = mockk<UniFile>()
         val downloads = mockk<UniFile>()
         val sourceDir = mockk<UniFile>()
         val animeDir = mockk<UniFile>()
-        every { shared.getLocalSourceDirectory() } returns localManga
-        every { localManga.parentFile } returns root
         every { root.createDirectory("anime-downloads") } returns downloads
         every { downloads.exists() } returns true
         every { downloads.findFile(".nomedia") } returns mockk()
         every { downloads.createDirectory("Source (EN)") } returns sourceDir
         every { sourceDir.createDirectory("One_Two") } returns animeDir
-        val provider = AnimeDownloadProvider(mockk(), AnimeStorageManager(shared))
+        val provider = AnimeDownloadProvider(mockk(), AnimeStorageManager { root })
+        every { root.findFile("anime-downloads") } returns null
+        provider.downloadsDir shouldBe null
+        verify(exactly = 0) { root.createDirectory(any()) }
         provider.getAnimeDir("One/Two", StubSource(12, "en", "Source")) shouldBeSameInstanceAs animeDir
-        verify(exactly = 0) { shared.getDownloadsDirectory() }
+        verify(exactly = 1) { root.createDirectory("anime-downloads") }
         provider.getEpisodeDirName("Episode 1", "Group") shouldBe "Group_Episode 1"
         provider.getEpisodeDirName("", null) shouldBe "Episode"
         provider.getAnimeDirName("..") shouldBe "(invalid)"
@@ -60,37 +64,62 @@ class AnimeDownloadsTest {
     }
 
     @Test
-    fun `cache ignores interrupted transfers and refreshes after changing the shared storage location`() = runTest {
-        val changes = MutableSharedFlow<Unit>(replay = 1)
+    fun `restart and ordinary reads do no walks and journaled mutations survive`(@TempDir dir: File) = runTest {
         val source = StubSource(12, "en", "Source")
-        val anime = Anime.create().copy(ogTitle = "Series", source = 12)
-        val playable = mockk<UniFile> {
-            every { isFile } returns true
-            every { name } returns "video.mkv"
-            every { length() } returns 100L
+        val anime = Anime.create().copy(id = 7, ogTitle = "Series", source = 12)
+        val root = dir.resolve("base")
+        val title = root.resolve("anime-downloads/Source (EN)/Series")
+        for (name in listOf("1", "2.tmp", "3")) {
+            title.resolve(name).mkdirs()
+            title.resolve("$name/video.mp4").writeBytes(ByteArray(if (name == "3") 0 else 100))
         }
-        fun dir(folder: String, vararg entries: UniFile) = mockk<UniFile> {
-            every { name } returns folder
-            every { isDirectory } returns true
-            every { listFiles() } returns arrayOf(*entries)
-        }
-        val episodes = dir("Series", dir("1", playable), dir("2"), dir(".anime-3.tmp", playable))
         val manager = mockk<AnimeSourceManager> { every { getOrStub(12) } returns source }
-        val provider = mockk<AnimeDownloadProvider> {
-            every { storageChanges } returns changes
-            every { getSourceDirName(source) } returns "Source (EN)"
-            every { getAnimeDirName("Series") } returns "Series"
-            every { findAnimeDir("Series", source) } returns episodes
+        val provider = AnimeDownloadProvider(mockk(), AnimeStorageManager { error("Unexpected SAF read") })
+        val files = AndroidDirectoryLister(mockk())
+        var listings = 0
+        val scanner = DownloadIndexScanner(
+            DirectoryLister { uri, parent ->
+                listings++
+                files.list(uri, parent)
+            },
+        )
+        fun restart(): AnimeDownloadCache {
+            val coordinator = DownloadIndexCoordinator(
+                { root.toURI().toString() },
+                DownloadIndexStore(dir),
+                scanner,
+                backgroundScope,
+                StandardTestDispatcher(testScheduler),
+            )
+            return AnimeDownloadCache(provider, manager, coordinator).also { testScheduler.runCurrent() }
         }
-        val cache = AnimeDownloadCache(provider, manager, DownloadPreferences(InMemoryPreferenceStore()), backgroundScope)
+        val cache = restart()
+        cache.state.value.readiness shouldBe IndexReadiness.READY
+        cache.getDownloadedEpisodes(anime) shouldBe setOf("1")
+        listings shouldBe 6
+        listings = 0
+        cache.addEpisode("Source (EN)", "Series", "2", 30, sourceId = 12, animeId = 7)
+        cache.renameEpisode("Source (EN)", "Series", "2", "Two")
+        cache.renameAnime("Source (EN)", "Series", "New", 7)
+        cache.renameSource("Source (EN)", "New Source")
+        cache.addEpisode("New Source", "New", "3", 24)
+        cache.removeEpisodes("New Source", "New", setOf("1", "3"))
+        val restored = restart()
+        advanceTimeBy(48.hours)
+        repeat(150) {
+            restored.getDownloadCount(anime) shouldBe 1
+            restored.getDownloadedEpisodes(anime) shouldBe setOf("Two")
+            restored.getTotalDownloadCount() shouldBe 1
+            restored.getDownloadSize(anime) shouldBe 30L
+            restored.getTotalDownloadSize() shouldBe 30L
+            restored.isEpisodeDownloaded("Two", null, "New", 12) shouldBe true
+        }
+        restored.removeAnime("New Source", "New")
+        restart().getTotalDownloadCount() shouldBe 0
+        listings shouldBe 0
+        restored.invalidate()
         testScheduler.runCurrent()
-        cache.getDownloadCount(anime) shouldBe 1
-        cache.getDownloadCount(anime) shouldBe 1
-        verify(exactly = 1) { provider.findAnimeDir("Series", source) }
-        every { provider.findAnimeDir("Series", source) } returns null
-        changes.emit(Unit)
-        testScheduler.runCurrent()
-        cache.getDownloadCount(anime) shouldBe 0
+        listings shouldBe 6
     }
 
     @Test

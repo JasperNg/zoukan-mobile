@@ -1,16 +1,13 @@
 package eu.kanade.tachiyomi.anime.data.storage
 
 import com.hippo.unifile.UniFile
-import tachiyomi.domain.storage.service.StorageManager
 
 /** Follow the same SAF tree as the local anime source, without nesting videos in manga downloads. */
-class AnimeStorageManager(private val storage: StorageManager) {
+class AnimeStorageManager(private val root: () -> UniFile?) {
 
-    val changes get() = storage.changes
+    fun getDownloadsDirectory(): UniFile? = root()?.findFile("anime-downloads")
 
-    private fun root() = storage.getLocalSourceDirectory()?.parentFile
-
-    fun getDownloadsDirectory(): UniFile? = root()?.createDirectory("anime-downloads")
+    fun createDownloadsDirectory(): UniFile? = root()?.createDirectory("anime-downloads")
 
     fun getLocalSourceDirectory(): UniFile? = root()?.createDirectory("localanime")
 

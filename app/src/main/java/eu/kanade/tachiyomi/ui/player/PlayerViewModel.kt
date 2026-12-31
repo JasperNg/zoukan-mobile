@@ -398,7 +398,6 @@ class PlayerViewModel(
     private suspend fun loadEpisode(request: PlayerRequest.Library, restoredPosition: Long?) {
         val library = checkNotNull(library)
         val episode = currentPlaylist.value.first { it.id == request.episodeId }
-        val owner = library.ownerOf(episode)
         val source = library.sourceOf(episode)
         _currentEpisode.value = episode
         _currentSource.value = source
@@ -407,9 +406,13 @@ class PlayerViewModel(
         _currentEpisodeIndex.value = currentPlaylist.value.indexOfFirst { it.id == episode.id }
         startPosition = restoredPosition ?: episode.resumePosition(playerPreferences.preserveWatchingPosition().get())
         setMediaProperties()
-        val hosters = request.hosters?.takeUnless { library.downloadedOnly }
-            ?: EpisodeLoader.getHosters(episode, owner, source, downloads, library.downloadedOnly)
-        if (hosters.isEmpty()) throw ExceptionWithStringResource("No hosters", AYMR.strings.no_hosters)
+        val hosters = request.hosters?.takeUnless { list ->
+            library.downloadedOnly || list.any { it.videoList?.any { video -> video.isLocalFile() } == true }
+        } ?: library.hostersFor(episode, downloads)
+        if (hosters.isEmpty()) {
+            if (library.downloadedOnly) throw ExceptionWithStringResource("Missing download", AYMR.strings.episode_not_found)
+            throw ExceptionWithStringResource("No hosters", AYMR.strings.no_hosters)
+        }
         _isEpisodeOnline.value = source is AnimeHttpSource &&
             hosters.any { host -> host.videoList?.any { !it.isLocalFile() } != false }
         _isLoadingHosters.value = false
@@ -455,7 +458,7 @@ class PlayerViewModel(
     fun onVideoClicked(hosterIndex: Int, videoIndex: Int) = loader.select(hosterIndex, videoIndex)
 
     fun onPlaybackError(error: Throwable) {
-        if (_currentVideo.value == null) return
+        val video = _currentVideo.value ?: return
         if (fileReady) {
             saveCurrentEpisodeWatchingProgress()
             startPosition = positionMs()
@@ -464,6 +467,37 @@ class PlayerViewModel(
         trackTimeout?.cancel()
         _currentVideo.value = null
         fileReady = false
+        val source = currentSource.value
+        val episode = currentEpisode.value
+        val library = library
+        if (video.isLocalFile() && library != null && episode != null && source != null) {
+            // A file can disappear between lookup and MPV opening it. Preserve startPosition on fallback.
+            episodeJob = viewModelScope.launch {
+                try {
+                    val missing = downloads.confirmedMissing(source, library.ownerOf(episode), episode)
+                    if (!missing) {
+                        handlePlaybackFailure(error)
+                    } else if (library.downloadedOnly) {
+                        reportLoadError(ExceptionWithStringResource("Missing download", AYMR.strings.episode_not_found))
+                    } else {
+                        _isLoadingEpisode.value = true
+                        val hosters = EpisodeLoader.streamHosters(episode, source)
+                        if (hosters.isEmpty()) throw ExceptionWithStringResource("No hosters", AYMR.strings.no_hosters)
+                        _isEpisodeOnline.value = source is AnimeHttpSource
+                        loader.load(source, hosters)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    reportLoadError(failure)
+                }
+            }
+        } else {
+            handlePlaybackFailure(error)
+        }
+    }
+
+    private fun handlePlaybackFailure(error: Throwable) {
         if (currentSource.value == null) {
             reportLoadError(error)
         } else if (playerPreferences.switchOnFailure().get()) {

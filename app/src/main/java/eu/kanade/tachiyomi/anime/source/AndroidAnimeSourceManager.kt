@@ -11,8 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.anime.domain.manga.interactor.GetMergedReferencesById
@@ -39,7 +39,12 @@ class AndroidAnimeSourceManager(
     private val sources = MutableStateFlow<Map<Long, AnimeSource>>(mapOf(local.id to local))
     private val stubs = ConcurrentHashMap<Long, StubSource>()
 
-    override val catalogueSources = sources.map { it.values.filterIsInstance<AnimeCatalogueSource>() }
+    private val loaded = MutableStateFlow(false)
+    val stubsLoaded = loaded.asStateFlow()
+
+    override val catalogueSources = combine(sources, stubsLoaded) { current, _ ->
+        current.values.filterIsInstance<AnimeCatalogueSource>()
+    }
 
     init {
         scope.launch {
@@ -50,6 +55,7 @@ class AndroidAnimeSourceManager(
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e)
             }
+            loaded.value = true
             extensions.isInitialized.first { it }
             extensions.installedExtensionsFlow.collect { installed ->
                 val current = buildMap<Long, AnimeSource> {

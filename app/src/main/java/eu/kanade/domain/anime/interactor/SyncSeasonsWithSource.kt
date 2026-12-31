@@ -39,7 +39,8 @@ class SyncSeasonsWithSource(
                 seasonNumber = SeasonRecognition.parseSeasonNumber(anime.ogTitle, item.title, item.season_number),
             )
         }
-        return handler.await(inTransaction = true) {
+        val renames = mutableListOf<Pair<Anime, String>>()
+        val result = handler.await(inTransaction = true) {
             val old = repository.getChildrenByParentId(anime.id).associateBy { it.url }.toMutableMap()
             val updates = mutableListOf<AnimeUpdate>()
             val local = networkToLocal(remote)
@@ -48,6 +49,8 @@ class SyncSeasonsWithSource(
                 val entry = remote[index]
                 val previous = old.remove(entry.url)
                 if (previous == null || shouldUpdate.await(previous, entry)) {
+                    val before = previous ?: stored
+                    if (before.ogTitle != entry.ogTitle) renames += before to entry.ogTitle
                     updates += AnimeUpdate(
                         id = stored.id,
                         parentId = anime.id,
@@ -68,5 +71,7 @@ class SyncSeasonsWithSource(
             updateAnime.recordFetch(anime, now, fetchWindow, manualFetch, updates.isNotEmpty() || old.isNotEmpty())
             children
         }
+        for ((previous, title) in renames) updateAnime.renameDownload(previous, title)
+        return result
     }
 }

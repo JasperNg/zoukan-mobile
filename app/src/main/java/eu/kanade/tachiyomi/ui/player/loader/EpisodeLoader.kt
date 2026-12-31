@@ -23,13 +23,14 @@ object EpisodeLoader {
         downloads: PlayerDownloadBridge = PlayerDownloadBridge.get(),
         downloadedOnly: Boolean = false,
     ): List<Hoster> = withIOContext {
-        if (downloads.isEpisodeDownloaded(anime, episode)) {
-            downloads.buildLocalVideo(source, anime, episode)?.let {
-                return@withIOContext listOf(it.copy(initialized = true)).toHosterList()
-            }
+        downloads.buildLocalVideo(source, anime, episode)?.let {
+            return@withIOContext listOf(it.copy(initialized = true)).toHosterList()
         }
-        if (downloadedOnly && source is AnimeHttpSource) return@withIOContext emptyList()
+        if (downloadedOnly) return@withIOContext emptyList()
+        streamHosters(episode, source)
+    }
 
+    internal suspend fun streamHosters(episode: Episode, source: AnimeSource): List<Hoster> = withIOContext {
         val item = episode.toSourceEpisode()
         if (source is AnimeHttpSource) {
             if (checkHasHosters(source)) {
