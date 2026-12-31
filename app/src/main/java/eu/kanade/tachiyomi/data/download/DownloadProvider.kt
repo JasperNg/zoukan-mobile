@@ -1,14 +1,24 @@
 package eu.kanade.tachiyomi.data.download
 
 import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
 import com.hippo.unifile.UniFile
+import eu.kanade.tachiyomi.data.download.index.AndroidDirectoryLister
+import eu.kanade.tachiyomi.data.download.index.DirectoryEntry
+import eu.kanade.tachiyomi.data.download.index.DirectoryListing
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexState
+import eu.kanade.tachiyomi.data.download.index.OpenLookupResult
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.util.lang.Hash.md5
 import eu.kanade.tachiyomi.util.storage.DiskUtil
+import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
+import mihon.core.archive.archiveReader
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.storage.displayablePath
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.core.metadata.comicinfo.COMIC_INFO_FILE
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -18,7 +28,9 @@ import tachiyomi.i18n.MR
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 
 /**
  * This class is used to provide the directories where the downloads should be saved.
@@ -152,30 +164,111 @@ class DownloadProvider(
         }
     }
 
-    // SY -->
-    /**
-     * Returns a list of all files in manga directory
-     *
-     * @param chapters the chapters to query.
-     * @param manga the manga of the chapter.
-     * @param source the source of the chapter.
-     */
-    fun findUnmatchedChapterDirs(
-        chapters: List<Chapter>,
-        manga: Manga,
-        source: Source,
-    ): List<UniFile> {
-        val mangaDir = findMangaDir(/* SY --> */ manga.ogTitle /* SY <-- */, source) ?: return emptyList()
-        return mangaDir.listFiles().orEmpty().asList().filter {
-            chapters.find { chp ->
-                getValidChapterDirNames(chp.name, chp.scanlator, chp.url).any { dir ->
-                    mangaDir.findFile(dir) != null
-                }
-            } == null ||
-                it.name?.endsWith(Downloader.TMP_DIR_SUFFIX) == true
+    private val lister by lazy { AndroidDirectoryLister(context.contentResolver) }
+
+    // UniFile.listFiles can swallow a failed SAF query and report an empty directory.
+    internal suspend fun listing(parent: UniFile): DirectoryListing? {
+        return try {
+            if (!parent.isDirectory || !parent.canRead()) return null
+            val uri = parent.uri
+            if (uri.scheme == "file") {
+                val files = File(uri.path ?: return null).listFiles() ?: return null
+                return DirectoryListing(
+                    files.map {
+                        if (Files.isSymbolicLink(it.toPath())) return null
+                        DirectoryEntry(it.name, it.path, it.isDirectory)
+                    },
+                )
+            }
+            val result = lister.list(uri.toString(), null) ?: return null
+            val names = hashSetOf<String>()
+            result.takeIf { it.complete && it.entries.all { entry -> names.add(entry.name) } }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
         }
     }
-    // SY <--
+
+    internal fun child(parent: UniFile, entry: DirectoryEntry): UniFile? {
+        val uri = parent.uri
+        if (uri.scheme == "file") return UniFile.fromFile(File(entry.documentId))
+        return UniFile.fromUri(context, DocumentsContract.buildDocumentUriUsingTree(uri, entry.documentId))
+    }
+
+    /** One scoped lookup. Only a successful title listing can prove an indexed leaf missing. */
+    internal suspend fun lookup(
+        before: DownloadIndexState,
+        source: String,
+        title: String,
+        names: List<String>,
+    ): OpenLookupResult<UniFile> {
+        val unavailable = OpenLookupResult.Unavailable("Cannot access download")
+        return try {
+            val uri = Uri.parse(before.rootUri)
+            val parent = if (uri.scheme == "file") {
+                val root = File(uri.path ?: return unavailable).canonicalFile
+                val folder = root.resolve("downloads").resolve(source).resolve(title)
+                if (folder.canonicalFile != folder) return unavailable
+                UniFile.fromFile(folder) ?: return unavailable
+            } else {
+                // Only the requested branch. Each projection supplies the next opaque provider ID.
+                var id: String? = null
+                for (name in listOf("downloads", source, title)) {
+                    val children = lister.list(before.rootUri, id)?.takeIf { it.complete } ?: return unavailable
+                    id = children.entries.singleOrNull { it.isDirectory && it.name == name }?.documentId ?: return unavailable
+                }
+                UniFile.fromUri(context, DocumentsContract.buildDocumentUriUsingTree(uri, requireNotNull(id))) ?: return unavailable
+            }
+            when (val result = lookupChapter(before, source, title, names, listing(parent))) {
+                is OpenLookupResult.Found -> OpenLookupResult.Found(child(parent, result.handle) ?: return unavailable)
+                is OpenLookupResult.ConfirmedMissing -> result
+                is OpenLookupResult.Unavailable -> result
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            unavailable
+        }
+    }
+
+    internal suspend fun deleteIfEmpty(parent: UniFile): Boolean =
+        deleteEmptyParent(listing(parent)) {
+            // RawFile.delete is recursive. File.delete also protects against a child arriving after the listing.
+            if (parent.uri.scheme == "file") File(requireNotNull(parent.uri.path)).delete() else parent.delete()
+        }
+
+    internal fun chapterAliases(chapters: List<Chapter>) = chapters.flatMapTo(hashSetOf()) {
+        getValidChapterDirNames(it.name, it.scanlator, it.url)
+    }
+
+    internal fun findUnmatchedChapterDirs(
+        parent: UniFile,
+        entries: List<DirectoryEntry>,
+        aliases: Set<String>,
+    ): List<DirectoryEntry> {
+        val known = aliases.mapTo(hashSetOf()) { it.lowercase() }
+        return entries.filter { entry ->
+            val name = entry.name
+            // An unrecognized file or arbitrary subfolder isn't proof of an orphaned download.
+            name.lowercase() !in known && when {
+                name.endsWith(Downloader.TMP_DIR_SUFFIX) -> name.removeSuffix(Downloader.TMP_DIR_SUFFIX) in aliases
+                !HASHED_DOWNLOAD.matches(name) -> false
+                entry.isDirectory -> child(parent, entry)?.findFile(COMIC_INFO_FILE) != null
+                else -> name.endsWith(".cbz", true) && hasComicInfo(parent, entry)
+            }
+        }
+    }
+
+    private fun hasComicInfo(parent: UniFile, entry: DirectoryEntry): Boolean = try {
+        child(parent, entry)?.archiveReader(context)?.use { archive ->
+            archive.useEntries { files -> files.any { it.name == COMIC_INFO_FILE } }
+        } == true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
 
     /**
      * Returns the download directory name for a source.
@@ -228,51 +321,6 @@ class DownloadProvider(
     }
 
     /**
-     * Returns list of names that might have been previously used as
-     * the directory name for a chapter.
-     * Add to this list if naming pattern ever changes.
-     *
-     * @param chapterName the name of the chapter to query.
-     * @param chapterScanlator scanlator of the chapter to query.
-     * @param chapterUrl url of the chapter to query.
-     */
-    private fun getLegacyChapterDirNames(
-        chapterName: String,
-        chapterScanlator: String?,
-        chapterUrl: String,
-    ): List<String> {
-        val sanitizedChapterName = sanitizeChapterName(chapterName)
-        val chapterNameV1 = DiskUtil.buildValidFilename(
-            when {
-                !chapterScanlator.isNullOrBlank() -> "${chapterScanlator}_$sanitizedChapterName"
-                else -> sanitizedChapterName
-            },
-        )
-
-        // Get the filename that would be generated if the user were
-        // using the other value for the disallow non-ASCII or non-hash
-        // filenames setting. This ensures that chapters downloaded
-        // before the user changed the setting can still be found.
-        val otherChapterDirName =
-            getChapterDirName(
-                chapterName,
-                chapterScanlator,
-                chapterUrl,
-                !libraryPreferences.disallowNonAsciiFilenames.get(),
-                // SY -->
-                !downloadPreferences.includeChapterUrlHash.get(),
-                // SY <--
-            )
-
-        return buildList(2) {
-            // Chapter name without hash (unable to handle duplicate
-            // chapter names)
-            add(chapterNameV1)
-            add(otherChapterDirName)
-        }
-    }
-
-    /**
      * Return the new name for the chapter (in case it's empty or blank)
      *
      * @param chapterName the name of the chapter
@@ -296,20 +344,49 @@ class DownloadProvider(
      * @param chapterUrl the unique URL of the chapter.
      */
     fun getValidChapterDirNames(chapterName: String, chapterScanlator: String?, chapterUrl: String): List<String> {
-        val chapterDirName = getChapterDirName(chapterName, chapterScanlator, chapterUrl)
-        val legacyChapterDirNames = getLegacyChapterDirNames(chapterName, chapterScanlator, chapterUrl)
-
-        return buildList {
-            // Folder of images
-            add(chapterDirName)
-            // Archived chapters
-            add("$chapterDirName.cbz")
-
-            // any legacy names
-            legacyChapterDirNames.forEach {
-                add(it)
-                add("$it.cbz")
-            }
-        }
+        // Build each sanitized stem and the URL hash once, including both historical preference variants.
+        val ascii = libraryPreferences.disallowNonAsciiFilenames.get()
+        val hash = downloadPreferences.includeChapterUrlHash.get()
+        val current = getChapterDirName(chapterName, chapterScanlator, chapterUrl, ascii, false)
+        val alternate = getChapterDirName(chapterName, chapterScanlator, chapterUrl, !ascii, false)
+        val suffix = "_" + md5(chapterUrl).take(6)
+        val sanitized = sanitizeChapterName(chapterName)
+        val legacy = DiskUtil.buildValidFilename(if (chapterScanlator.isNullOrBlank()) sanitized else "${chapterScanlator}_$sanitized")
+        val stems = linkedSetOf(if (hash) current + suffix else current, legacy)
+        stems += if (hash) alternate else alternate + suffix
+        stems += if (hash) current else current + suffix
+        stems += if (hash) alternate + suffix else alternate
+        return stems.flatMap { listOf(it, "$it.cbz") }
     }
+}
+
+private val HASHED_DOWNLOAD = Regex(".*_[a-fA-F0-9]{6}([.]cbz)?")
+
+internal inline fun deleteEmptyParent(listing: DirectoryListing?, delete: () -> Boolean): Boolean =
+    listing != null && listing.complete && listing.entries.isEmpty() && delete()
+
+internal fun lookupChapter(
+    before: DownloadIndexState,
+    source: String,
+    title: String,
+    names: List<String>,
+    listing: DirectoryListing?,
+): OpenLookupResult<DirectoryEntry> {
+    val unavailable = OpenLookupResult.Unavailable("Download unavailable")
+    if (listing?.complete != true) return unavailable
+    val entries = listing.entries.associateBy { it.name }
+    if (entries.size != listing.entries.size) return unavailable
+    val exact = names.firstNotNullOfOrNull(entries::get)
+    val match = exact ?: run {
+        val folded = names.mapTo(hashSetOf()) { it.lowercase() }
+        val alternatives = listing.entries.filter { it.name.lowercase() in folded }
+        if (alternatives.size > 1) return unavailable
+        alternatives.singleOrNull()
+    }
+    if (match != null) {
+        if (!match.isDirectory && !match.name.endsWith(".cbz", true)) return unavailable
+        return OpenLookupResult.Found(match)
+    }
+    val leaf = before.index.findLeaf(source, title, names) ?: return unavailable
+    return OpenLookupResult.ConfirmedMissing(before.rootGeneration, before.revision, source, title, leaf)
 }

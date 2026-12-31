@@ -19,7 +19,6 @@ import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.i18n.MR
-import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
@@ -78,9 +77,6 @@ object SettingsDownloadScreen : SearchableSettings {
                 allCategories = allCategories,
             ),
             getDownloadAheadGroup(downloadPreferences = downloadPreferences),
-            // KMK -->
-            getDownloadCacheRenewInterval(downloadPreferences = downloadPreferences),
-            // KMK <--
         )
     }
 
@@ -216,30 +212,4 @@ object SettingsDownloadScreen : SearchableSettings {
             ),
         )
     }
-
-    // KMK -->
-    @Composable
-    private fun getDownloadCacheRenewInterval(
-        downloadPreferences: DownloadPreferences,
-    ): Preference.PreferenceGroup {
-        return Preference.PreferenceGroup(
-            title = stringResource(KMR.strings.download_cache_renew_interval),
-            preferenceItems = persistentListOf(
-                Preference.PreferenceItem.ListPreference(
-                    preference = downloadPreferences.downloadCacheRenewInterval,
-                    entries = persistentMapOf(
-                        -1 to stringResource(KMR.strings.download_cache_renew_interval_manual),
-                        1 to stringResource(KMR.strings.download_cache_renew_interval_1hour),
-                        2 to stringResource(KMR.strings.download_cache_renew_interval_2hour),
-                        6 to stringResource(KMR.strings.download_cache_renew_interval_6hour),
-                        12 to stringResource(KMR.strings.download_cache_renew_interval_12hour),
-                        24 to stringResource(KMR.strings.download_cache_renew_interval_24hour),
-                    ),
-                    title = stringResource(KMR.strings.download_cache_renew_interval),
-                ),
-                Preference.PreferenceItem.InfoPreference(stringResource(KMR.strings.download_cache_renew_interval_info)),
-            ),
-        )
-    }
-    // KMK <--
 }

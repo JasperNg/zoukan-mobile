@@ -189,7 +189,7 @@ class AppModule(val app: Application) : InjektModule {
         }
         // KMK <--
         addSingletonFactory { DownloadManager(app) }
-        addSingletonFactory { DownloadCache(app) }
+        addSingletonFactory { DownloadCache() }
 
         addSingletonFactory { TrackerManager() }
         addSingletonFactory { DelayedTrackingStore(app) }

@@ -112,9 +112,9 @@ class UpdatesScreenModel(
                 getUpdatesItemPreferenceFlow().distinctUntilChanged { old, new ->
                     old.filterDownloaded == new.filterDownloaded
                 },
-            ) { updates, _, _, itemPreferences ->
+            ) { updates, _, queue, itemPreferences ->
                 updates
-                    .toUpdateItems()
+                    .toUpdateItems(queue.associateBy { it.chapter.id })
                     .applyFilters(itemPreferences)
                     .toPersistentList()
             }
@@ -186,10 +186,10 @@ class UpdatesScreenModel(
         }
     }
 
-    private fun List<UpdatesWithRelations>.toUpdateItems(): List<UpdatesItem> {
+    private fun List<UpdatesWithRelations>.toUpdateItems(queued: Map<Long, Download>): List<UpdatesItem> {
         return this
             .map { update ->
-                val activeDownload = downloadManager.getQueuedDownloadOrNull(update.chapterId)
+                val activeDownload = queued[update.chapterId]
                 val downloaded = downloadManager.isChapterDownloaded(
                     update.chapterName,
                     update.scanlator,

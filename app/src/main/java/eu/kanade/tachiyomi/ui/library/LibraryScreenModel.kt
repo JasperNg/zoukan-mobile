@@ -118,6 +118,7 @@ import tachiyomi.domain.manga.model.CustomMangaInfo
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.model.applyFilter
+import tachiyomi.domain.manga.repository.MangaMergeRepository
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
@@ -147,6 +148,7 @@ class LibraryScreenModel(
     private val coverCache: CoverCache = Injekt.get(),
     private val sourceManager: SourceManager = Injekt.get(),
     private val downloadManager: DownloadManager = Injekt.get(),
+    private val mergeRepository: MangaMergeRepository = Injekt.get(),
     private val downloadCache: DownloadCache = Injekt.get(),
     private val trackerManager: TrackerManager = Injekt.get(),
     // SY -->
@@ -435,9 +437,7 @@ class LibraryScreenModel(
         excludedCategories: ImmutableSet<Long>,
         // KMK <--
     ): List<LibraryItem> {
-        val downloadedOnly = preferences.globalFilterDownloaded
         val skipOutsideReleasePeriod = preferences.skipOutsideReleasePeriod
-        val filterDownloaded = if (downloadedOnly) TriState.ENABLED_IS else preferences.filterDownloaded
         val filterUnread = preferences.filterUnread
         val filterStarted = preferences.filterStarted
         val filterBookmarked = preferences.filterBookmarked
@@ -454,23 +454,6 @@ class LibraryScreenModel(
         // SY -->
         val filterLewd = preferences.filterLewd
         // SY <--
-
-        val filterFnDownloaded: suspend (LibraryItem) -> Boolean = {
-            applyFilter(filterDownloaded) {
-                it.libraryManga.manga.isLocal() ||
-                    it.downloadCount > 0 ||
-                    // KMK -->
-                    if (it.libraryManga.manga.source == MERGED_SOURCE_ID) {
-                        // FIXME: Calling await in filter could lead to N+1 performance issues.
-                        //  Should include all the merged references in library query instead.
-                        getMergedMangaById.await(it.libraryManga.manga.id)
-                            .sumOf { manga -> downloadManager.getDownloadCount(manga) } > 0
-                    } else {
-                        // KMK <--
-                        downloadManager.getDownloadCount(it.libraryManga.manga) > 0
-                    }
-            }
-        }
 
         val filterFnUnread: (LibraryItem) -> Boolean = {
             applyFilter(filterUnread) { it.libraryManga.unreadCount > 0 }
@@ -534,8 +517,7 @@ class LibraryScreenModel(
         // KMK <--
 
         return fastFilter {
-            filterFnDownloaded(it) &&
-                filterFnUnread(it) &&
+            filterFnUnread(it) &&
                 filterFnStarted(it) &&
                 filterFnBookmarked(it) &&
                 filterFnCompleted(it) &&
@@ -784,27 +766,31 @@ class LibraryScreenModel(
             getLibraryItemPreferencesFlow(),
             downloadCache.changes,
         ) { libraryManga, preferences, _ ->
-            libraryManga.map { manga ->
+            val filter = if (preferences.globalFilterDownloaded) TriState.ENABLED_IS else preferences.filterDownloaded
+            val needsCounts = preferences.downloadBadge || filter != TriState.DISABLED
+            val owners = if (needsCounts) {
+                mergeRepository.getMergedDownloadOwnersByMergeIds(
+                    libraryManga.filter { it.manga.source == MERGED_SOURCE_ID }.map { it.manga.id },
+                )
+            } else {
+                emptyMap()
+            }
+            libraryManga.mapNotNull { manga ->
+                val count = when {
+                    !needsCounts -> 0
+                    manga.manga.source == MERGED_SOURCE_ID -> owners[manga.manga.id].orEmpty().sumOf {
+                        downloadCache.getDownloadCount(it.id, it.source, it.ogTitle)
+                    }
+                    else -> downloadManager.getDownloadCount(manga.manga)
+                }
+                if (!applyFilter(filter) { manga.manga.isLocal() || count > 0 }) return@mapNotNull null
                 // Display mode based on user preference: take it from global library setting or category
                 // KMK -->
                 val source = sourceManager.getOrStub(manga.manga.source)
                 // KMK <--
                 LibraryItem(
                     libraryManga = manga,
-                    downloadCount = if (preferences.downloadBadge) {
-                        // SY -->
-                        if (manga.manga.source == MERGED_SOURCE_ID) {
-                            // FIXME: N+1 performance issues.
-                            //  Should include all the merged references in library query instead.
-                            getMergedMangaById.await(manga.manga.id)
-                                .sumOf { downloadManager.getDownloadCount(it) }.toLong()
-                        } else {
-                            // SY <--
-                            downloadManager.getDownloadCount(manga.manga).toLong()
-                        }
-                    } else {
-                        0
-                    },
+                    downloadCount = if (preferences.downloadBadge) count.toLong() else 0L,
                     unreadCount = if (preferences.unreadBadge) {
                         manga.unreadCount
                     } else {
@@ -816,7 +802,7 @@ class LibraryScreenModel(
                         false
                     },
                     sourceLanguage = if (preferences.languageBadge) {
-                        sourceManager.getOrStub(manga.manga.source).lang
+                        source.lang
                     } else {
                         ""
                     },

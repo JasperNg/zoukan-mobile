@@ -40,8 +40,9 @@ import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseScreen
 import eu.kanade.presentation.more.settings.screen.debug.DebugInfoScreen
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
-import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
+import eu.kanade.tachiyomi.data.download.DownloadProvider
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexCoordinator
 import eu.kanade.tachiyomi.data.library.MetadataUpdateJob
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.NetworkPreferences
@@ -59,7 +60,6 @@ import eu.kanade.tachiyomi.network.PREF_DOH_SHECAN
 import eu.kanade.tachiyomi.source.AndroidSourceManager
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
 import eu.kanade.tachiyomi.util.CrashLogUtil
-import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.system.GLUtil
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import eu.kanade.tachiyomi.util.system.isReleaseBuildType
@@ -92,6 +92,7 @@ import tachiyomi.domain.manga.interactor.GetAllManga
 import tachiyomi.domain.manga.interactor.ResetViewerFlags
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.LabeledCheckbox
@@ -224,9 +225,9 @@ object SettingsAdvancedScreen : SearchableSettings {
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_invalidate_download_cache),
-                    subtitle = stringResource(MR.strings.pref_invalidate_download_cache_summary),
+                    subtitle = stringResource(AYMR.strings.pref_invalidate_download_cache_summary),
                     onClick = {
-                        Injekt.get<DownloadCache>().invalidateCache()
+                        Injekt.get<DownloadIndexCoordinator>().reindexAll()
                         context.toast(MR.strings.download_cache_invalidated)
                     },
                 ),
@@ -596,30 +597,21 @@ object SettingsAdvancedScreen : SearchableSettings {
                         val mangaList = Injekt.get<GetAllManga>().await()
                         val downloadManager: DownloadManager = Injekt.get()
                         var foldersCleared = 0
-                        Injekt.get<SourceManager>().getOnlineSources().forEach { source ->
-                            val mangaFolders = downloadManager.getMangaFolders(source)
-                            val sourceManga = mangaList
-                                .asSequence()
-                                .filter { it.source == source.id }
-                                .map { it to DiskUtil.buildValidFilename(it.ogTitle) }
-                                .toList()
-
-                            mangaFolders.forEach mangaFolder@{ mangaFolder ->
-                                val manga =
-                                    sourceManga.find { (_, folderName) ->
-                                        folderName == mangaFolder.name
-                                    }?.first
-                                if (manga == null) {
-                                    // download is orphaned delete it
-                                    foldersCleared += 1 + (
-                                        mangaFolder.listFiles()
-                                            .orEmpty().size
-                                        )
-                                    mangaFolder.delete()
-                                } else {
-                                    val chapterList = Injekt.get<GetChaptersByMangaId>().await(manga.id)
+                        val provider = Injekt.get<DownloadProvider>()
+                        val sources = Injekt.get<SourceManager>()
+                        val titles = mangaList.groupBy { it.source }
+                        // A folder may belong to several IDs. Never infer ownership from a failed match.
+                        (sources.getOnlineSources() + sources.getStubSources())
+                            .groupBy { provider.getSourceDirName(it).lowercase() }
+                            .values.forEach { owners ->
+                                val source = owners.singleOrNull() ?: return@forEach
+                                val byName = titles[source.id].orEmpty().groupBy { provider.getMangaDirName(it.ogTitle).lowercase() }
+                                downloadManager.getMangaFolders(source).forEach folder@{ folder ->
+                                    val name = folder.name ?: return@folder
+                                    val manga = byName[name.lowercase()]?.singleOrNull() ?: return@folder
+                                    val chapters = Injekt.get<GetChaptersByMangaId>().await(manga.id)
                                     foldersCleared += downloadManager.cleanupChapters(
-                                        chapterList,
+                                        chapters,
                                         manga,
                                         source,
                                         removeRead,
@@ -627,7 +619,6 @@ object SettingsAdvancedScreen : SearchableSettings {
                                     )
                                 }
                             }
-                        }
                         withUIContext {
                             val cleanupString =
                                 if (foldersCleared == 0) {

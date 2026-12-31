@@ -62,6 +62,7 @@ import eu.kanade.tachiyomi.data.coil.PagePreviewFetcher
 import eu.kanade.tachiyomi.data.coil.PagePreviewKeyer
 import eu.kanade.tachiyomi.data.coil.TachiyomiImageDecoder
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
+import eu.kanade.tachiyomi.data.download.index.DownloadIndexCoordinator
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.data.updater.AppUpdateJob
@@ -102,6 +103,7 @@ import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.MemoryTier
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.storage.service.StorageManager
+import tachiyomi.domain.storage.service.StoragePreferences
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.widget.WidgetManager
 import timber.log.Timber
@@ -228,6 +230,12 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             WorkManager.initialize(this, Configuration.Builder().build())
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || getProcessName() == packageName) {
+            scope.launchIO {
+                val coordinator = Injekt.get<DownloadIndexCoordinator>()
+                coordinator.start()
+                Injekt.get<StoragePreferences>().baseStorageDirectory.changes()
+                    .collect { coordinator.onStorageRootChanged(it) }
+            }
             scope.launchIO {
                 // KMK -->
                 if (updaterEnabled) {
