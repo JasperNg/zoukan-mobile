@@ -9,6 +9,8 @@ import tachiyomi.anime.domain.manga.model.MangaUpdate
 import tachiyomi.anime.domain.manga.model.MangaWithChapterCount
 import tachiyomi.anime.domain.source.model.DeletableAnime
 
+data class AnimeDownloadOwner(val id: Long, val source: Long, val ogTitle: String)
+
 interface MangaRepository {
 
     suspend fun getMangaById(id: Long): Manga
@@ -54,6 +56,10 @@ interface MangaRepository {
     // SY <--
 
     // AY -->
+    suspend fun getSeasonDownloadOwnersByParentIds(parentIds: Collection<Long>): Map<Long, List<AnimeDownloadOwner>>
+
+    suspend fun getEpisodeDownloadOwnersByEpisodeIds(episodeIds: Collection<Long>): Map<Long, AnimeDownloadOwner>
+
     suspend fun getAnimeSeasonsById(parentId: Long): List<SeasonAnime>
 
     fun getAnimeSeasonsByIdAsFlow(parentId: Long): Flow<List<SeasonAnime>>

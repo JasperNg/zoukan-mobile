@@ -2,12 +2,9 @@ package tachiyomi.anime.domain.manga.interactor
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.retry
-import logcat.LogPriority
 import tachiyomi.anime.domain.library.model.LibraryManga
 import tachiyomi.anime.domain.manga.repository.MangaRepository
-import tachiyomi.core.common.util.system.logcat
 import kotlin.time.Duration.Companion.seconds
 
 class GetLibraryManga(
@@ -20,15 +17,13 @@ class GetLibraryManga(
 
     fun subscribe(): Flow<List<LibraryManga>> {
         return mangaRepository.getLibraryMangaAsFlow()
-            .retry {
+            .retry(retries = 2) {
                 if (it is NullPointerException) {
                     delay(0.5.seconds)
                     true
                 } else {
                     false
                 }
-            }.catch {
-                this@GetLibraryManga.logcat(LogPriority.ERROR, it)
             }
     }
 }

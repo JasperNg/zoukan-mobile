@@ -1,5 +1,6 @@
 package tachiyomi.anime.data
 
+import app.cash.sqldelight.Query
 import eu.kanade.tachiyomi.animesource.model.FetchType
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import exh.source.MERGED_SOURCE_ID
@@ -34,6 +35,7 @@ import tachiyomi.anime.domain.manga.interactor.GetCustomMangaInfo
 import tachiyomi.anime.domain.manga.model.CustomMangaInfo
 import tachiyomi.anime.domain.manga.model.MangaUpdate
 import tachiyomi.anime.domain.manga.model.MergedMangaReference
+import tachiyomi.anime.domain.manga.repository.AnimeDownloadOwner
 import tachiyomi.anime.domain.manga.repository.CustomMangaRepository
 import tachiyomi.anime.domain.source.model.FeedSavedSearch
 import tachiyomi.anime.domain.source.model.SavedSearch
@@ -56,6 +58,81 @@ class AnimeDatabaseTest {
                     },
                 )
             }
+        }
+    }
+
+    @Test
+    fun `owner queries batch distinct IDs and retain shared children under every parent`() = runTest {
+        withAnimeDatabase { handler ->
+            val counted = object : AnimeDatabaseHandler by handler {
+                var queries = 0
+
+                override suspend fun <T : Any> awaitList(
+                    inTransaction: Boolean,
+                    block: suspend AnimeDatabase.() -> Query<T>,
+                ): List<T> {
+                    queries++
+                    return handler.awaitList(inTransaction, block)
+                }
+            }
+            val anime = MangaRepositoryImpl(counted)
+            val merges = MangaMergeRepositoryImpl(counted)
+            val parents = anime.insertNetworkManga(
+                (1..501).map { Anime.create().copy(source = 41, url = "/parent/$it", fetchType = FetchType.Seasons) },
+            )
+            val children = anime.insertNetworkManga(
+                parents.map { parent ->
+                    Anime.create().copy(
+                        source = 42,
+                        url = "/child/${parent.id}",
+                        ogTitle = "Season ${parent.id}",
+                        parentId = parent.id,
+                    )
+                },
+            )
+            val episodes = ChapterRepositoryImpl(handler).addAll(
+                children.map { Episode.create().copy(mangaId = it.id, url = "/episode/${it.id}") },
+            )
+            episodes.size shouldBe parents.size
+            val shared = children.first()
+            val references = parents.map { parent ->
+                MergedMangaReference(
+                    id = -1,
+                    isInfoManga = true,
+                    getChapterUpdates = true,
+                    chapterSortMode = MergedMangaReference.CHAPTER_SORT_NONE,
+                    chapterPriority = 0,
+                    downloadChapters = false,
+                    mergeId = parent.id,
+                    mergeUrl = parent.url,
+                    mangaId = shared.id,
+                    mangaUrl = shared.url,
+                    mangaSourceId = shared.source,
+                )
+            }
+            val sibling = references.last().copy(mangaId = children.last().id, mangaUrl = children.last().url)
+            merges.insertAll(references + references.first() + references.last().copy(mangaId = null) + sibling)
+
+            anime.getSeasonDownloadOwnersByParentIds(emptyList()) shouldBe emptyMap()
+            merges.getMergedDownloadOwnersByMergeIds(emptyList()) shouldBe emptyMap()
+            anime.getEpisodeDownloadOwnersByEpisodeIds(emptyList()) shouldBe emptyMap()
+            counted.queries shouldBe 0
+
+            val parentIds = parents.map { it.id }
+            val episodeIds = episodes.map { it.id }
+            val owners = children.map { AnimeDownloadOwner(it.id, it.source, it.ogTitle) }
+            anime.getSeasonDownloadOwnersByParentIds(parentIds + parentIds + -1L) shouldBe
+                parentIds.zip(owners.map { listOf(it) }).toMap()
+            counted.queries shouldBe 2
+            val merged = merges.getMergedDownloadOwnersByMergeIds(parentIds + parentIds + -1L)
+            merged.mapValues { (_, entries) -> entries.sortedBy { it.id } } shouldBe
+                parentIds.associateWith { id ->
+                    if (id == parentIds.last()) listOf(owners.first(), owners.last()) else listOf(owners.first())
+                }
+            counted.queries shouldBe 4
+            anime.getEpisodeDownloadOwnersByEpisodeIds(episodeIds + episodeIds + -1L) shouldBe
+                episodeIds.zip(owners).toMap()
+            counted.queries shouldBe 6
         }
     }
 

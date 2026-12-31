@@ -6,6 +6,7 @@ import eu.kanade.domain.anime.extension.interactor.GetAnimeExtensionSources
 import eu.kanade.domain.anime.extension.interactor.GetAnimeExtensionsByType
 import eu.kanade.domain.anime.extension.interactor.RefreshAnimeExtensionStores
 import eu.kanade.domain.anime.extension.interactor.TrustAnimeExtension
+import eu.kanade.domain.anime.interactor.GetAnimeDownloadOwners
 import eu.kanade.domain.anime.interactor.SetAnimeSeenStatus
 import eu.kanade.domain.anime.interactor.SyncEpisodesWithSource
 import eu.kanade.domain.anime.interactor.SyncSeasonsWithSource
@@ -160,7 +161,9 @@ class AnimeDomainModule : InjektModule {
         addSingletonFactory<LibraryUpdateErrorRepository> { LibraryUpdateErrorRepositoryImpl(get()) }
         addSingletonFactory<LibraryUpdateErrorWithRelationsRepository> { LibraryUpdateErrorWithRelationsRepositoryImpl(get()) }
         addSingletonFactory<LibraryUpdateErrorMessageRepository> { LibraryUpdateErrorMessageRepositoryImpl(get()) }
-        addSingletonFactory<CustomMangaRepository> { CustomMangaRepositoryImpl(get<Application>()) }
+        addSingletonFactory<CustomMangaRepository> {
+            CustomMangaRepositoryImpl(get<Application>()).also { it.warmUp() }
+        }
         addSingletonFactory<MangaMergeRepository> { MangaMergeRepositoryImpl(get()) }
         addSingletonFactory<MangaRepository> { MangaRepositoryImpl(get()) }
         addSingletonFactory<FeedSavedSearchRepository> { FeedSavedSearchRepositoryImpl(get()) }
@@ -238,6 +241,7 @@ class AnimeDomainModule : InjektModule {
         addSingletonFactory { GetManga(get()) }
         addSingletonFactory { GetMangaBySource(get()) }
         addSingletonFactory { GetMangaByUrlAndSourceId(get()) }
+        addSingletonFactory { GetAnimeDownloadOwners(get(), get()) }
         addSingletonFactory { GetMangaWithChaptersAndSeasons(get(), get()) }
         addSingletonFactory { GetMergedManga(get()) }
         addSingletonFactory { GetMergedMangaById(get()) }

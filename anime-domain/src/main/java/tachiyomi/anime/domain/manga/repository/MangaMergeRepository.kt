@@ -12,6 +12,8 @@ interface MangaMergeRepository {
 
     suspend fun getMergedMangaById(id: Long): List<Manga>
 
+    suspend fun getMergedDownloadOwnersByMergeIds(mergeIds: Collection<Long>): Map<Long, List<AnimeDownloadOwner>>
+
     suspend fun subscribeMergedMangaById(id: Long): Flow<List<Manga>>
 
     suspend fun getReferencesById(id: Long): List<MergedMangaReference>

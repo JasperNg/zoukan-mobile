@@ -214,6 +214,11 @@ FROM animes
 WHERE parent_id = :parentId;
 
 -- ANK -->
+getSeasonDownloadOwnersByParentIds:
+SELECT parent_id AS parentId, _id AS id, source, title AS ogTitle
+FROM animes
+WHERE parent_id IN :parentIds;
+
 getChildrenByParentIds:
 SELECT *
 FROM animes

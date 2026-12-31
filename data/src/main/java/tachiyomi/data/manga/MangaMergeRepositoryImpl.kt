@@ -7,6 +7,7 @@ import tachiyomi.data.DatabaseHandler
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MergeMangaSettingsUpdate
 import tachiyomi.domain.manga.model.MergedMangaReference
+import tachiyomi.domain.manga.repository.MangaDownloadOwner
 import tachiyomi.domain.manga.repository.MangaMergeRepository
 
 class MangaMergeRepositoryImpl(
@@ -23,6 +24,18 @@ class MangaMergeRepositoryImpl(
 
     override suspend fun getMergedMangaById(id: Long): List<Manga> {
         return handler.awaitList { mergedQueries.selectMergedMangasById(id, MangaMapper::mapManga) }
+    }
+
+    override suspend fun getMergedDownloadOwnersByMergeIds(
+        mergeIds: Collection<Long>,
+    ): Map<Long, List<MangaDownloadOwner>> {
+        return mergeIds.distinct().chunked(500).flatMap { ids ->
+            handler.awaitList {
+                mergedQueries.getMergedDownloadOwnersByMergeIds(ids) { mergeId, id, source, title ->
+                    mergeId to MangaDownloadOwner(id, source, title)
+                }
+            }
+        }.groupBy({ it.first }, { it.second })
     }
 
     override suspend fun subscribeMergedMangaById(id: Long): Flow<List<Manga>> {

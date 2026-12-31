@@ -29,6 +29,12 @@ SELECT * FROM merged WHERE merge_url = ?;
 deleteByMergeId:
 DELETE FROM merged WHERE merge_id = ?;
 
+getMergedDownloadOwnersByMergeIds:
+SELECT DISTINCT merged.merge_id AS mergeId, mangas._id AS mangaId, mangas.source, mangas.title AS ogTitle
+FROM merged
+JOIN mangas ON mangas._id = merged.manga_id
+WHERE merged.merge_id IN :mergeIds;
+
 selectMergedMangasById:
 SELECT mangas.*
 FROM (

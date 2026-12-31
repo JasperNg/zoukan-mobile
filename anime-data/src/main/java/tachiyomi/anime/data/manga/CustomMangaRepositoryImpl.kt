@@ -6,37 +6,62 @@ import kotlinx.serialization.json.Json
 import tachiyomi.anime.domain.manga.model.CustomMangaInfo
 import tachiyomi.anime.domain.manga.repository.CustomMangaRepository
 import java.io.File
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executors
 
-class CustomMangaRepositoryImpl(context: Context) : CustomMangaRepository {
-    private val editJson = File(context.getExternalFilesDir(null) ?: context.filesDir, "anime-edits.json")
+class CustomMangaRepositoryImpl(private val context: Context) : CustomMangaRepository {
+    private val editJson by lazy {
+        File(context.getExternalFilesDir(null) ?: context.filesDir, "anime-edits.json")
+    }
 
-    private val customMangaMap = fetchCustomData()
+    @Volatile
+    private var snapshot: Map<Long, CustomMangaInfo>? = null
 
-    override fun get(mangaId: Long) = customMangaMap[mangaId]
+    private val initialLoad by lazy {
+        CompletableFuture.runAsync({ snapshot = fetchCustomData() }, fileExecutor)
+    }
 
-    private fun fetchCustomData(): MutableMap<Long, CustomMangaInfo> {
-        if (!editJson.exists() || !editJson.isFile) return mutableMapOf()
+    /** Start the first read without waiting for it in the DI factory. */
+    fun warmUp() {
+        initialLoad
+    }
 
+    override fun get(mangaId: Long): CustomMangaInfo? {
+        // Favorites capture edits at construction. A cold lookup must never report a temporary miss.
+        val edits = snapshot ?: run {
+            initialLoad.join()
+            checkNotNull(snapshot)
+        }
+        return edits[mangaId]
+    }
+
+    private fun fetchCustomData(): Map<Long, CustomMangaInfo> {
         val json = try {
+            if (!editJson.isFile) return emptyMap()
             Json.decodeFromString<MangaList>(
-                editJson.bufferedReader().use { it.readText() },
+                editJson.readText(),
             )
         } catch (e: Exception) {
             null
-        } ?: return mutableMapOf()
+        } ?: return emptyMap()
 
-        val mangasJson = json.animes ?: return mutableMapOf()
+        val mangasJson = json.animes ?: return emptyMap()
         return mangasJson
             .mapNotNull { mangaJson ->
                 val id = mangaJson.id ?: return@mapNotNull null
                 id to mangaJson.toManga()
             }
             .toMap()
-            .toMutableMap()
     }
 
     override fun set(mangaInfo: CustomMangaInfo) {
-        if (
+        initialLoad.join()
+        CompletableFuture.runAsync({ saveCustomInfo(mangaInfo) }, fileExecutor).join()
+    }
+
+    private fun saveCustomInfo(mangaInfo: CustomMangaInfo) {
+        val edits = checkNotNull(snapshot)
+        val updated = if (
             mangaInfo.title == null &&
             mangaInfo.author == null &&
             mangaInfo.artist == null &&
@@ -45,16 +70,20 @@ class CustomMangaRepositoryImpl(context: Context) : CustomMangaRepository {
             mangaInfo.genre == null &&
             mangaInfo.status == null
         ) {
-            customMangaMap.remove(mangaInfo.id)
+            edits - mangaInfo.id
         } else {
-            customMangaMap[mangaInfo.id] = mangaInfo
+            edits + (mangaInfo.id to mangaInfo)
         }
-        saveCustomInfo()
+        val jsonElements = updated.values.map { it.toJson() }
+        editJson.writeText(Json.encodeToString(MangaList(jsonElements)))
+        snapshot = updated
     }
 
-    private fun saveCustomInfo() {
-        val jsonElements = customMangaMap.values.map { it.toJson() }
-        editJson.writeText(Json.encodeToString(MangaList(jsonElements)))
+    private companion object {
+        // Synchronous callers may occupy every DB/IO worker. Never queue their reads behind them.
+        val fileExecutor = Executors.newSingleThreadExecutor { task ->
+            Thread(task, "AnimeEdits").apply { isDaemon = true }
+        }
     }
 
     @Serializable

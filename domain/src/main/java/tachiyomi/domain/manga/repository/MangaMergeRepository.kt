@@ -5,12 +5,16 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MergeMangaSettingsUpdate
 import tachiyomi.domain.manga.model.MergedMangaReference
 
+data class MangaDownloadOwner(val id: Long, val source: Long, val ogTitle: String)
+
 interface MangaMergeRepository {
     suspend fun getMergedManga(): List<Manga>
 
     suspend fun subscribeMergedManga(): Flow<List<Manga>>
 
     suspend fun getMergedMangaById(id: Long): List<Manga>
+
+    suspend fun getMergedDownloadOwnersByMergeIds(mergeIds: Collection<Long>): Map<Long, List<MangaDownloadOwner>>
 
     suspend fun subscribeMergedMangaById(id: Long): Flow<List<Manga>>
 

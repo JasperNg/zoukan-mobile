@@ -11,11 +11,14 @@ import tachiyomi.anime.domain.library.model.LibraryManga
 import tachiyomi.anime.domain.manga.model.Manga
 import tachiyomi.anime.domain.manga.model.MangaUpdate
 import tachiyomi.anime.domain.manga.model.MangaWithChapterCount
+import tachiyomi.anime.domain.manga.repository.AnimeDownloadOwner
 import tachiyomi.anime.domain.manga.repository.MangaRepository
 import tachiyomi.anime.domain.source.model.DeletableAnime
 import tachiyomi.core.common.util.system.logcat
 import java.time.LocalDate
 import java.time.ZoneId
+
+internal const val DOWNLOAD_OWNER_BATCH_SIZE = 500
 
 class MangaRepositoryImpl(
     private val handler: AnimeDatabaseHandler,
@@ -176,6 +179,30 @@ class MangaRepositoryImpl(
     }
 
     // AY -->
+    override suspend fun getSeasonDownloadOwnersByParentIds(
+        parentIds: Collection<Long>,
+    ): Map<Long, List<AnimeDownloadOwner>> {
+        return parentIds.distinct().chunked(DOWNLOAD_OWNER_BATCH_SIZE).flatMap { ids ->
+            handler.awaitList {
+                animesQueries.getSeasonDownloadOwnersByParentIds(ids) { parentId, id, source, title ->
+                    checkNotNull(parentId) to AnimeDownloadOwner(id, source, title)
+                }
+            }
+        }.groupBy({ it.first }, { it.second })
+    }
+
+    override suspend fun getEpisodeDownloadOwnersByEpisodeIds(
+        episodeIds: Collection<Long>,
+    ): Map<Long, AnimeDownloadOwner> {
+        return episodeIds.distinct().chunked(DOWNLOAD_OWNER_BATCH_SIZE).flatMap { ids ->
+            handler.awaitList {
+                episodesQueries.getEpisodeDownloadOwnersByEpisodeIds(ids) { episodeId, id, source, title ->
+                    episodeId to AnimeDownloadOwner(id, source, title)
+                }
+            }
+        }.toMap()
+    }
+
     override suspend fun getAnimeSeasonsById(parentId: Long): List<SeasonAnime> {
         return handler.awaitList { animeseasonsViewQueries.getAnimeSeasonsById(parentId, MangaMapper::mapSeasonAnime) }
     }
