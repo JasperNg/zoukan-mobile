@@ -1,14 +1,16 @@
 package eu.kanade.tachiyomi.ui.browse
 
+// KMK -->
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.Navigator
@@ -42,6 +44,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+// KMK <--
 
 data object BrowseTab : Tab {
     @Suppress("unused")
@@ -81,16 +84,24 @@ data object BrowseTab : Tab {
         val hideFeed by preferences.hideFeedTab.collectAsState()
         val feedFirst by preferences.feedTabInFront.collectAsState()
 
+        // KMK -->
+        val request = pendingTab.collectAsState().value
         MediaSwitcher("browse", preferences.animeBrowse) { anime, switcher ->
             val pages = browsePages(hideFeed = !anime && hideFeed, feedFirst = !anime && feedFirst)
-            val state = rememberPagerState { pages.size }
-            val request by pendingTab.collectAsState()
-            LaunchedEffect(request, pages) {
-                val target = request?.takeIf { it.anime == anime } ?: return@LaunchedEffect
-                val page = if (target.toExtensions) BrowsePage.Extensions else BrowsePage.Sources
-                state.scrollToPage(pages.indexOf(page))
-                pendingTab.compareAndSet(target, null)
+            val requestedPage = request?.pageFor(anime)
+            // Keep list state per medium, but always start the pager from the shared page tag.
+            val state = remember(anime, pages) {
+                val index = pages.browsePageIndex(preferences.savedBrowsePage(), requestedPage)
+                PagerState(index) { pages.size }
             }
+            LaunchedEffect(state, requestedPage) {
+                if (requestedPage != null) {
+                    state.scrollToPage(pages.indexOf(requestedPage))
+                    pendingTab.compareAndSet(request, null)
+                }
+                snapshotFlow { state.currentPage }.collect { preferences.saveBrowsePage(pages[it]) }
+            }
+            // KMK <--
             if (anime) {
                 val tabs = pages.map { page ->
                     when (page) {
@@ -160,3 +171,23 @@ internal fun browsePages(hideFeed: Boolean, feedFirst: Boolean) = buildList {
     add(BrowsePage.Extensions)
     add(BrowsePage.Migrate)
 }
+
+// KMK -->
+internal fun UiPreferences.savedBrowsePage(): BrowsePage? {
+    val tag = browsePageTag.get()
+    return BrowsePage.entries.find { it.tag == tag }
+}
+
+internal fun UiPreferences.saveBrowsePage(page: BrowsePage) {
+    if (browsePageTag.get() != page.tag) browsePageTag.set(page.tag)
+}
+
+internal fun HomeScreen.Tab.Browse.pageFor(anime: Boolean): BrowsePage? = when {
+    this.anime != anime -> null
+    toExtensions -> BrowsePage.Extensions
+    else -> BrowsePage.Sources
+}
+
+internal fun List<BrowsePage>.browsePageIndex(selected: BrowsePage?, requested: BrowsePage? = null): Int =
+    indexOf(requested ?: selected).coerceAtLeast(0)
+// KMK <--

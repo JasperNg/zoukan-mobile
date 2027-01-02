@@ -147,12 +147,22 @@ class AppIntegrationTest {
         val preferences = UiPreferences(InMemoryPreferenceStore())
         preferences.animeUpdates.set(true)
         preferences.animeBrowse.set(true)
-        val snapshot = sequenceOf(preferences.animeUpdates, preferences.animeHistory, preferences.animeBrowse)
-            .map { InMemoryPreferenceStore.InMemoryPreference(it.key(), it.get(), it.defaultValue()) }
+        // KMK -->
+        preferences.browsePageTag.set(BrowsePage.Migrate.tag)
+        val snapshot = sequenceOf(
+            preferences.animeUpdates,
+            preferences.animeHistory,
+            preferences.animeBrowse,
+            preferences.browsePageTag,
+        ).map { InMemoryPreferenceStore.InMemoryPreference(it.key(), it.get(), it.defaultValue()) }
+        // KMK <--
         val restored = UiPreferences(InMemoryPreferenceStore(snapshot))
         restored.animeUpdates.get() shouldBe true
         restored.animeHistory.get() shouldBe false
         restored.animeBrowse.get() shouldBe true
+        // KMK -->
+        restored.browsePageTag.get() shouldBe BrowsePage.Migrate.tag
+        // KMK <--
     }
 
     @Test
