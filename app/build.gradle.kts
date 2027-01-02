@@ -25,8 +25,8 @@ android {
         applicationId = "app.zoukan"
 
         // KMK -->
-        versionCode = 6
-        versionName = "0.1.0-alpha.6"
+        versionCode = 7
+        versionName = "0.1.0-alpha.7"
         // KMK <--
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getLatestCommitCount()}\"")
